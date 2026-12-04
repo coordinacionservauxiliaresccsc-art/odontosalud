@@ -1,0 +1,2568 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OdontoCloud OS v5 - Sincronización en Tiempo Real (GitHub Pages)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <style>
+        .loader {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #0d9488;
+            border-radius: 50%;
+            width: 18px;
+            height: 18px;
+            animation: spin 1s linear infinite;
+            display: inline-block;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .cara-diente {
+            fill: #ffffff;
+            stroke: #334155;
+            stroke-width: 1.5;
+            cursor: pointer;
+            transition: fill 0.15s ease;
+        }
+        .cara-diente:hover { opacity: 0.8; }
+        .cara-azul { fill: #2563eb !important; }
+        .pieza-ausente .cara-diente {
+            fill: #fca5a5 !important;
+            stroke: #dc2626 !important;
+        }
+        .marca-x {
+            display: none;
+            stroke: #b91c1c;
+            stroke-width: 3.5;
+            stroke-linecap: round;
+            pointer-events: none;
+        }
+        .pieza-ausente .marca-x { display: block; }
+        @media print {
+            body * { visibility: hidden !important; }
+            #areaDocumentoImprimible, #areaDocumentoImprimible * { visibility: visible !important; }
+            #areaDocumentoImprimible {
+                position: fixed !important;
+                left: 0 !important;
+                top: 0 !important;
+                width: 100% !important;
+                padding: 24px !important;
+                background: #ffffff !important;
+                box-shadow: none !important;
+                border: none !important;
+            }
+            .no-print { display: none !important; }
+        }
+    </style>
+</head>
+<body id="appBody" class="bg-[#f8fbff] min-h-screen flex flex-col font-sans text-slate-800 transition-colors duration-200">
+    <!-- MENÚ DE NAVEGACIÓN SUPERIOR -->
+    <header id="appHeader" class="bg-sky-50/95 text-slate-800 border-b border-sky-200 shadow-sm transition-colors duration-200">
+        <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap justify-between items-center gap-3">
+            <div class="flex items-center gap-3">
+                <img id="headerLogoClinica" src="" alt="" class="hidden h-10 w-10 object-contain bg-white rounded-lg p-1 border border-sky-200 shadow-sm">
+                <div>
+                    <h1 id="headerTituloClinica" class="text-xl font-bold text-sky-950 flex items-center gap-2">🦷 OdontoCloud Venezuela</h1>
+                    <p id="headerSubtituloEspecialista" class="text-[11px] text-sky-700 font-medium hidden"></p>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+                <span id="badgeSyncTiempoReal" class="text-[11px] bg-white border border-emerald-200 text-emerald-800 px-2.5 py-1 rounded-full flex items-center gap-1.5 font-medium shadow-2xs">
+                    <span id="indicadorDotSync" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <span id="textoEstadoSync">En vivo • Sincronizado</span>
+                </span>
+                <nav class="space-x-3 flex items-center">
+                    <button type="button" onclick="cambiarVista('paciente')" class="hover:underline text-sky-900 text-sm font-semibold">Portal Paciente</button>
+                    <button type="button" onclick="verificarAccesoMedico()" class="bg-sky-700 text-white px-3.5 py-1.5 rounded-lg hover:bg-sky-800 text-sm font-semibold shadow-xs transition">🔒 Acceso Odontólogo / Admin</button>
+                </nav>
+            </div>
+        </div>
+    </header>
+    <main class="flex-1 w-full max-w-7xl mx-auto p-4 sm:p-6">
+        <!-- ================= VISTA PACIENTE ================= -->
+        <section id="vista-paciente" class="max-w-4xl mx-auto my-6 space-y-6">
+            <div class="bg-white rounded-2xl shadow-xl overflow-hidden">
+                <div class="bg-gradient-to-r from-sky-100 via-teal-50 to-sky-100 border-b border-sky-200 p-6 text-slate-800 text-center">
+                    <div class="flex justify-center mb-2">
+                        <img id="pacienteLogoClinica" src="" alt="" class="hidden h-12 w-12 object-contain bg-white rounded-xl p-1">
+                    </div>
+                    <h2 id="pacienteTituloCita" class="text-2xl font-bold text-sky-950">Agenda tu Cita Odontológica</h2>
+                    <p id="pacienteSubtituloCita" class="text-sky-800/80 text-sm mt-1">Visualiza el calendario actualizado en tiempo real y selecciona tu fecha y hora</p>
+                    <div id="resumenDiasAtencionPaciente" class="mt-3 inline-block bg-white/90 border border-teal-200 rounded-lg px-3.5 py-1.5 text-xs font-semibold text-teal-800 shadow-2xs"></div>
+                </div>
+                <div class="grid grid-cols-1 lg:grid-cols-12">
+                    <!-- CALENDARIO EN TIEMPO REAL PARA EL PACIENTE -->
+                    <div class="lg:col-span-6 p-6 bg-slate-50 border-b lg:border-b-0 lg:border-r border-slate-200 space-y-4">
+                        <div class="flex justify-between items-center">
+                            <div>
+                                <h3 class="text-sm font-extrabold text-slate-800 uppercase tracking-wide">📅 Disponibilidad en Tiempo Real</h3>
+                                <p id="tituloMesCalendarioPaciente" class="text-xs text-teal-700 font-bold mt-0.5"></p>
+                            </div>
+                            <div class="flex items-center bg-white rounded-lg p-1 border shadow-sm">
+                                <button type="button" onclick="navegarCalendarioPaciente(-1)" class="px-2 py-0.5 text-xs font-bold hover:bg-slate-100 rounded">◀</button>
+                                <button type="button" onclick="irHoyCalendarioPaciente()" class="px-2 py-0.5 text-[11px] font-semibold hover:bg-slate-100 rounded">Hoy</button>
+                                <button type="button" onclick="navegarCalendarioPaciente(1)" class="px-2 py-0.5 text-xs font-bold hover:bg-slate-100 rounded">▶</button>
+                            </div>
+                        </div>
+                        <div id="gridCalendarioPaciente" class="grid grid-cols-7 gap-1.5"></div>
+                        <div class="flex flex-wrap gap-3 text-[11px] pt-2 border-t border-slate-200 text-slate-600">
+                            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-emerald-100 border border-emerald-500 inline-block"></span> Con cupos</span>
+                            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-rose-100 border border-rose-400 inline-block"></span> Lleno</span>
+                            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-slate-200 inline-block"></span> No laborable</span>
+                        </div>
+                    </div>
+                    <!-- FORMULARIO DE SOLICITUD DE CITA -->
+                    <form id="citaForm" class="lg:col-span-6 p-6 space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">Nombre Completo *</label>
+                            <input type="text" id="nombre" required placeholder="Ej: Ana María Rodríguez"
+                                class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-slate-700 mb-1">Cédula / ID *</label>
+                                <input type="text" id="cedula" required placeholder="Ej: V-18456789"
+                                    class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-slate-700 mb-1">Edad *</label>
+                                <input type="number" id="edad" required min="1" max="120" placeholder="Ej: 28"
+                                    class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">Teléfono (WhatsApp) *</label>
+                            <input type="tel" id="telefono" required placeholder="Ej: +58 414 1234567"
+                                class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                        </div>
+                        <hr class="border-slate-200 my-3">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">Fecha de la Cita *</label>
+                            <select id="fecha" required
+                                class="w-full px-4 py-2 border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                                <option value="">Selecciona una fecha disponible...</option>
+                            </select>
+                            <p id="avisoDiaLaboral" class="hidden text-xs mt-1.5 font-semibold"></p>
+                        </div>
+                        <div>
+                            <div class="flex justify-between items-center mb-1">
+                                <label class="block text-sm font-medium text-slate-700">Hora Disponible *</label>
+                                <span id="loadingHoras" class="hidden text-xs text-teal-600 flex items-center gap-1">
+                                    <span class="loader"></span> Sincronizando...
+                                </span>
+                            </div>
+                            <select id="hora" required disabled class="w-full px-4 py-2 border border-slate-300 rounded-lg bg-slate-50">
+                                <option value="">Selecciona una fecha en el calendario...</option>
+                            </select>
+                            <div id="panelSlotsDisponibles" class="hidden mt-3 p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+                                <div class="flex flex-wrap justify-between items-center gap-2 text-[11px]">
+                                    <span id="tituloSlotsFecha" class="font-bold text-slate-700">Disponibilidad del día:</span>
+                                    <div class="flex items-center gap-2">
+                                        <span class="inline-flex items-center gap-1 text-emerald-700 font-semibold"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span> Disponible</span>
+                                        <span class="inline-flex items-center gap-1 text-rose-600 font-semibold"><span class="w-2.5 h-2.5 rounded-full bg-rose-400 inline-block"></span> Ocupada</span>
+                                    </div>
+                                </div>
+                                <div id="gridBotonesHorasPaciente" class="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1"></div>
+                            </div>
+                        </div>
+                        <button type="submit" id="btnSubmit"
+                            class="w-full bg-sky-700 hover:bg-sky-800 active:bg-amber-600 text-white font-semibold py-3 rounded-xl transition shadow-sm">
+                            Confirmar Cita Odontológica
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </section>
+        <!-- ================= VISTA ODONTÓLOGO / ADMINISTRADOR ================= -->
+        <section id="vista-medico" class="hidden space-y-6">
+            <div class="bg-white p-4 rounded-xl shadow flex flex-wrap justify-between items-center gap-4">
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" onclick="cambiarPestanaMedico('agenda')" id="tab-agenda" class="px-4 py-2 bg-sky-700 text-white rounded-lg font-medium text-sm shadow-2xs">📅 Calendario y Citas</button>
+                    <button type="button" onclick="cambiarPestanaMedico('horarios')" id="tab-horarios" class="px-4 py-2 bg-slate-200 text-slate-700 rounded-lg font-medium text-sm">🕒 Días y Horarios Laborales</button>
+                    <button type="button" onclick="cambiarPestanaMedico('historiales')" id="tab-historiales" class="px-4 py-2 bg-slate-200 text-slate-700 rounded-lg font-medium text-sm">🦷 Historia Clínica & Documentos</button>
+                    <button type="button" onclick="cambiarPestanaMedico('personalizacion')" id="tab-personalizacion" class="px-4 py-2 bg-slate-200 text-slate-700 rounded-lg font-medium text-sm">⚙️ Nube GitHub / Drive / Perfil</button>
+                    <button type="button" onclick="cambiarPestanaMedico('plantillas')" id="tab-plantillas" class="px-4 py-2 bg-slate-200 text-slate-700 rounded-lg font-medium text-sm">⚡ Patrones / Diagnósticos</button>
+                    <button type="button" onclick="cambiarPestanaMedico('vademecum')" id="tab-vademecum" class="px-4 py-2 bg-slate-200 text-slate-700 rounded-lg font-medium text-sm">💊 Vademécum Venezuela</button>
+                    <button type="button" onclick="cambiarPestanaMedico('usuarios')" id="tab-usuarios" class="px-4 py-2 bg-slate-200 text-slate-700 rounded-lg font-medium text-sm">👤 Usuarios Admin</button>
+                </div>
+                <div class="flex items-center gap-3">
+                    <button type="button" onclick="forzarSincronizacionGlobal(true)" class="text-xs bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 px-3 py-1.5 rounded-lg font-bold">🔄 Sincronizar Ahora</button>
+                    <button type="button" onclick="cambiarVista('paciente')" class="text-sm text-red-600 font-semibold hover:underline">Cerrar Sesión</button>
+                </div>
+            </div>
+            <!-- SECCIÓN 1: CALENDARIO + LISTADO CRUD DE CITAS -->
+            <div id="seccion-agenda" class="space-y-6">
+                <div class="bg-white rounded-xl shadow p-6 space-y-4">
+                    <div class="flex flex-wrap justify-between items-center gap-4 border-b pb-4">
+                        <div>
+                            <h3 class="text-lg font-bold text-slate-800">Calendario de Consultas Agendadas (Tiempo Real)</h3>
+                            <p id="tituloPeriodoCalendario" class="text-xs text-slate-500 font-medium"></p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <div class="flex items-center bg-slate-100 rounded-lg p-1 border">
+                                <button type="button" onclick="navegarCalendario(-1)" class="px-2.5 py-1 text-sm font-bold hover:bg-white rounded">◀</button>
+                                <button type="button" onclick="irHoyCalendario()" class="px-3 py-1 text-xs font-semibold hover:bg-white rounded">Hoy</button>
+                                <button type="button" onclick="navegarCalendario(1)" class="px-2.5 py-1 text-sm font-bold hover:bg-white rounded">▶</button>
+                            </div>
+                            <div class="flex bg-slate-100 rounded-lg p-1 border">
+                                <button type="button" onclick="cambiarVistaCalendario('semana')" id="btnCalSemana" class="px-3 py-1 bg-teal-600 text-white rounded text-xs font-semibold">Vista Semanal</button>
+                                <button type="button" onclick="cambiarVistaCalendario('mes')" id="btnCalMes" class="px-3 py-1 text-slate-700 rounded text-xs font-semibold">Vista Mensual</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="contenedorCalendarioVisual" class="overflow-x-auto"></div>
+                </div>
+                <div class="bg-white rounded-xl shadow p-6 space-y-4">
+                    <div class="flex flex-wrap justify-between items-center gap-4">
+                        <div>
+                            <h3 class="text-lg font-bold text-slate-800">Listado de Pacientes Agendados</h3>
+                            <p class="text-xs text-slate-500">Gestiona las citas o haz clic en "Atender" para abrir la historia médica con los datos precargados.</p>
+                        </div>
+                        <button type="button" onclick="abrirModalCitaAdmin()" class="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-lg text-sm font-semibold shadow flex items-center gap-1.5">
+                            ➕ Realizar Nueva Cita
+                        </button>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-100 text-slate-700 text-xs uppercase">
+                                    <th class="p-3">Fecha</th>
+                                    <th class="p-3">Hora</th>
+                                    <th class="p-3">Paciente</th>
+                                    <th class="p-3">Cédula</th>
+                                    <th class="p-3">Edad</th>
+                                    <th class="p-3">Teléfono</th>
+                                    <th class="p-3 text-right">Gestión y Atención</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tablaCitasAdmin" class="text-sm divide-y divide-slate-200"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <!-- SECCIÓN DÍAS Y HORARIOS LABORALES -->
+            <div id="seccion-horarios" class="hidden bg-white rounded-xl shadow p-6 space-y-6">
+                <div class="flex flex-wrap justify-between items-start gap-4 border-b pb-4">
+                    <div>
+                        <h3 class="text-xl font-bold text-slate-800">Configuración de Días Laborables y Horarios de Consulta</h3>
+                        <p class="text-xs text-slate-500">Al guardar, los cambios se publican en tiempo real para todos los pacientes que abran el enlace en GitHub Pages.</p>
+                    </div>
+                    <button type="button" onclick="copiarEnlacePortalPaciente()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-xs font-bold shadow">
+                        🔗 Copiar Enlace Sincronizado para Pacientes
+                    </button>
+                </div>
+                <div class="bg-teal-50 border border-teal-200 p-4 rounded-xl space-y-3">
+                    <h4 class="font-bold text-teal-900 text-sm uppercase tracking-wider">Generador Automático de Franjas Horarias</h4>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-sm items-end">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Inicio Turno Mañana</label>
+                            <input type="time" id="cfgHoraInicioManana" value="08:00" class="w-full p-2 border rounded bg-white">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Fin Turno Mañana</label>
+                            <input type="time" id="cfgHoraFinManana" value="12:00" class="w-full p-2 border rounded bg-white">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Inicio Turno Tarde</label>
+                            <input type="time" id="cfgHoraInicioTarde" value="14:00" class="w-full p-2 border rounded bg-white">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Fin Turno Tarde</label>
+                            <input type="time" id="cfgHoraFinTarde" value="17:00" class="w-full p-2 border rounded bg-white">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Intervalo por Cita</label>
+                            <select id="cfgIntervaloMinutos" class="w-full p-2 border rounded bg-white">
+                                <option value="15">Cada 15 min</option>
+                                <option value="20">Cada 20 min</option>
+                                <option value="30" selected>Cada 30 min</option>
+                                <option value="45">Cada 45 min</option>
+                                <option value="60">Cada 60 min (1 hora)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap gap-2 pt-1">
+                        <button type="button" onclick="generarFranjasDesdeRango()" class="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-lg text-xs font-bold shadow">
+                            ⚡ Generar Horarios con este Rango
+                        </button>
+                        <span class="text-xs text-slate-600 self-center">Activa o desactiva días y horas específicas abajo.</span>
+                    </div>
+                </div>
+                <div id="contenedorConfigDiasSemana" class="space-y-4"></div>
+                <div class="flex justify-end pt-2 border-t">
+                    <button type="button" onclick="guardarConfiguracionHorarios()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2.5 rounded-lg text-sm font-bold shadow">
+                        💾 Guardar y Publicar Horarios en Tiempo Real
+                    </button>
+                </div>
+            </div>
+            <!-- SECCIÓN HISTORIA CLÍNICA -->
+            <div id="seccion-historiales" class="hidden bg-white rounded-xl shadow p-6 space-y-6">
+                <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 border-b pb-4">
+                    <div>
+                        <h3 class="text-xl font-bold text-slate-800">Ficha Clínica Odontológica y Generador de Documentos</h3>
+                        <p class="text-xs text-slate-500">Busca por número de cédula en la nube o localmente, adjunta estudios (ODF, JPG, imágenes) y emite informes, evaluaciones, reposos o récipes.</p>
+                    </div>
+                    <div class="flex flex-wrap gap-2 w-full lg:w-auto">
+                        <input type="text" id="buscarCedulaInput" placeholder="Cédula (Ej: V-18456789)"
+                            class="px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-teal-500 outline-none text-sm flex-1 sm:w-52">
+                        <button type="button" onclick="buscarHistorialPaciente()" class="bg-teal-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-teal-700">🔍 Buscar Cédula</button>
+                        <button type="button" onclick="sincronizarHistorialDrive()" class="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-indigo-700">☁️ Respaldar Drive</button>
+                    </div>
+                </div>
+                
+                <div id="resultadoHistorial" class="space-y-6">
+                    <!-- REDACCIÓN LIBRE Y TRANSCRIPCIÓN AUTOMÁTICA DE LA EVALUACIÓN MÉDICA -->
+                    <div class="bg-gradient-to-r from-indigo-50 via-sky-50 to-teal-50 border-2 border-indigo-400 p-4 rounded-xl space-y-3 shadow-xs">
+                        <div class="flex flex-wrap justify-between items-start gap-3">
+                            <div>
+                                <h4 class="font-bold text-indigo-950 text-sm uppercase tracking-wider flex items-center gap-2">
+                                    ✍️ Redacción Libre de la Evaluación Médica + Transcripción Automática a Campos
+                                </h4>
+                                <p class="text-xs text-slate-600 mt-0.5">
+                                    Redacta o dicta toda la evaluación de corrido y pulsa <b>"Transcribir a los Campos"</b>. Reconoce encabezados (<i>Motivo, Alergias, Antecedentes, Hábitos, Extraoral, Intraoral, Odontograma/Piezas, Diagnóstico, Plan, Evolución, Récipe, Reposo, Observaciones</i>) o distribuye el texto automáticamente.
+                                </p>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <button type="button" id="btnDictadoVozEvaluacion" onclick="alternarDictadoVozEvaluacion()"
+                                    class="px-3 py-1.5 rounded-lg text-xs font-bold border border-indigo-300 bg-white text-indigo-800 hover:bg-indigo-100 transition flex items-center gap-1.5 shadow-2xs">
+                                    <span id="dotGrabacionVoz" class="w-2 h-2 rounded-full bg-rose-500 hidden animate-ping"></span>
+                                    <span id="textoBtnDictadoVoz">🎤 Dictar por Voz</span>
+                                </button>
+                                <button type="button" onclick="transcribirEvaluacionCompletaACampos(true)"
+                                    class="px-4 py-1.5 rounded-lg text-xs font-bold bg-indigo-700 hover:bg-indigo-800 text-white shadow transition">
+                                    ⚡ Transcribir a los Campos
+                                </button>
+                                <button type="button" onclick="limpiarRedaccionLibreEvaluacion()"
+                                    class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 transition">
+                                    Limpiar
+                                </button>
+                            </div>
+                        </div>
+                        <div>
+                            <textarea id="hcRedaccionLibreCompleta" rows="5"
+                                placeholder="Ejemplo:&#10;Motivo: Dolor punzante en molar inferior derecho desde hace 2 días.&#10;Alergias: Alérgico a la penicilina.&#10;Antecedentes: Hipertensión arterial controlada con losartán 50 mg.&#10;Hábitos: Bruxismo nocturno, cepillado 2 veces al día.&#10;Extraoral: ATM sin chasquidos, apertura bucal conservada.&#10;Intraoral: Mucosas hidratadas, encía eritematosa alrededor de pieza 46, oclusión clase I.&#10;Odontograma: Pieza 46 caries oclusal y mesial, pieza 18 ausente.&#10;Diagnóstico: Pulpitis irreversible sintomática en pieza 46.&#10;Plan: Endodoncia en pieza 46 y posterior rehabilitación con corona.&#10;Evolución: Se realiza apertura cameral, conductometría y medicación intraconducto con hidróxido de calcio.&#10;Récipe: Ibuprofeno 600 mg 1 tableta cada 8 horas por 3 días.&#10;Reposo: 48 horas de reposo relativo."
+                                class="w-full p-3 border border-indigo-200 rounded-xl bg-white text-sm text-slate-800 focus:ring-2 focus:ring-indigo-500 outline-none leading-relaxed"></textarea>
+                        </div>
+                        <div class="flex flex-wrap justify-between items-center gap-2 text-[11px] text-indigo-900/80">
+                            <span id="resumenTranscripcionCampos">Listo para transcribir la evaluación médica completa.</span>
+                            <label class="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
+                                <input type="checkbox" id="chkSobrescribirAlTranscribir" checked class="accent-indigo-600 rounded">
+                                <span>Actualizar campos detectados automáticamente</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="bg-teal-50 border border-teal-200 p-4 rounded-xl space-y-3">
+                        <div class="flex justify-between items-center">
+                            <h4 class="font-bold text-teal-900 text-sm uppercase tracking-wider">1. Datos de Identificación del Paciente (Editables)</h4>
+                            <span id="estadoDrivePaciente" class="text-xs bg-white border border-teal-300 text-teal-800 px-2.5 py-0.5 rounded-full font-medium">Sin sincronizar con Drive</span>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700">Nombre Completo *</label>
+                                <input type="text" id="hcNombre" placeholder="Nombre y Apellido" class="w-full p-2 border border-teal-300 rounded bg-white focus:ring-2 focus:ring-teal-500 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700">Cédula / ID *</label>
+                                <input type="text" id="hcCedula" placeholder="V-00000000" class="w-full p-2 border border-teal-300 rounded bg-white font-semibold focus:ring-2 focus:ring-teal-500 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700">Edad *</label>
+                                <input type="text" id="hcEdad" placeholder="Ej: 31 años" class="w-full p-2 border border-teal-300 rounded bg-white focus:ring-2 focus:ring-teal-500 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700">Teléfono / WhatsApp *</label>
+                                <input type="text" id="hcTelefono" placeholder="+58 414 0000000" class="w-full p-2 border border-teal-300 rounded bg-white focus:ring-2 focus:ring-teal-500 outline-none">
+                            </div>
+                            <div class="sm:col-span-2">
+                                <label class="block text-xs font-semibold text-slate-700">Dirección de Habitación:</label>
+                                <input type="text" id="hcDireccion" placeholder="Ciudad, Sector, Calle..." class="w-full p-2 border border-teal-300 rounded bg-white focus:ring-2 focus:ring-teal-500 outline-none">
+                            </div>
+                            <div class="sm:col-span-2">
+                                <label class="block text-xs font-semibold text-slate-700">Seguro Médico / Empresa / Convenio:</label>
+                                <input type="text" id="hcSeguro" placeholder="Particular / Seguro..." class="w-full p-2 border border-teal-300 rounded bg-white focus:ring-2 focus:ring-teal-500 outline-none">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200 p-4 rounded-xl space-y-3">
+                        <h4 class="font-bold text-slate-800 text-sm uppercase tracking-wider">2. Anamnesis (Antecedentes Médicos y Hábitos)</h4>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700">Motivo de Consulta Actual *</label>
+                                <textarea id="hcMotivo" rows="2" placeholder="Dolor en molar inferior derecho, limpieza, revisión..." class="w-full p-2 border rounded bg-white"></textarea>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-red-700">⚠️ Alergias (Anestesia local, Penicilina, Látex, AINES):</label>
+                                <textarea id="hcAlergias" rows="2" placeholder="Niega alergias conocidas / Alérgico a..." class="w-full p-2 border border-red-200 rounded bg-white"></textarea>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700">Antecedentes Médicos Sistémicos y Medicación Actual:</label>
+                                <textarea id="hcAntecedentesMedicos" rows="2" placeholder="Hipertensión, Diabetes, Coagulación, Embarazo, Medicamentos actuales..." class="w-full p-2 border rounded bg-white"></textarea>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700">Antecedentes Odontológicos y Hábitos:</label>
+                                <textarea id="hcHabitos" rows="2" placeholder="Cepillado, hilo dental, tabaquismo, bruxismo..." class="w-full p-2 border rounded bg-white"></textarea>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200 p-4 rounded-xl space-y-3">
+                        <h4 class="font-bold text-slate-800 text-sm uppercase tracking-wider">3. Examen Clínico (Extraoral e Intraoral)</h4>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700">Examen Extraoral (ATM, Ganglios, Simetría Facial, Labios):</label>
+                                <textarea id="hcExtraoral" rows="2" placeholder="Sin alteraciones aparentes, apertura bucal normal, ATM sin ruidos..." class="w-full p-2 border rounded bg-white"></textarea>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700">Examen Intraoral (Mucosas, Lengua, Paladar, Encías / Periodonto, Oclusión):</label>
+                                <textarea id="hcIntraoral" rows="2" placeholder="Mucosas normocoloreadas, gingivitis leve localizada, oclusión Clase I..." class="w-full p-2 border rounded bg-white"></textarea>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-white border-2 border-teal-600 p-4 rounded-xl space-y-4">
+                        <div class="flex flex-wrap justify-between items-center gap-3 border-b pb-3">
+                            <div>
+                                <h4 class="font-bold text-teal-900 text-base uppercase tracking-wider">4. Odontograma Digital por Caras (Sistema FDI)</h4>
+                                <p class="text-xs text-slate-500">Selecciona una herramienta y haz clic en la pieza o en la cara específica del diente.</p>
+                            </div>
+                            <div class="flex flex-wrap gap-2">
+                                <button type="button" onclick="seleccionarHerramientaOdonto('caries_azul')" id="tool-caries_azul"
+                                    class="px-3 py-1.5 rounded-lg text-xs font-bold border-2 border-blue-600 bg-blue-600 text-white shadow-sm">
+                                    🔵 Reparación / Caries por Partes (Azul)
+                                </button>
+                                <button type="button" onclick="seleccionarHerramientaOdonto('ausente_rojo')" id="tool-ausente_rojo"
+                                    class="px-3 py-1.5 rounded-lg text-xs font-bold border-2 border-red-600 bg-white text-red-700 hover:bg-red-50">
+                                    ❌ Pieza Ausente / Exodoncia (Rojo)
+                                </button>
+                                <button type="button" onclick="seleccionarHerramientaOdonto('limpiar')" id="tool-limpiar"
+                                    class="px-3 py-1.5 rounded-lg text-xs font-bold border-2 border-slate-400 bg-white text-slate-700 hover:bg-slate-100">
+                                    ⚪ Limpiar / Sano
+                                </button>
+                            </div>
+                        </div>
+                        <div class="space-y-4 overflow-x-auto py-3 bg-slate-50 rounded-xl border border-slate-200 px-2">
+                            <div class="flex justify-center items-end gap-4 min-w-[780px]">
+                                <div id="odonto-c1" class="flex gap-1.5 border-r-2 border-slate-400 pr-3"></div>
+                                <div id="odonto-c2" class="flex gap-1.5"></div>
+                            </div>
+                            <div class="flex justify-center items-end gap-4 min-w-[540px]">
+                                <div id="odonto-c5" class="flex gap-1.5 border-r-2 border-slate-400 pr-3"></div>
+                                <div id="odonto-c6" class="flex gap-1.5"></div>
+                            </div>
+                            <hr class="border-slate-300 max-w-3xl mx-auto">
+                            <div class="flex justify-center items-start gap-4 min-w-[540px]">
+                                <div id="odonto-c8" class="flex gap-1.5 border-r-2 border-slate-400 pr-3"></div>
+                                <div id="odonto-c7" class="flex gap-1.5"></div>
+                            </div>
+                            <div class="flex justify-center items-start gap-4 min-w-[780px]">
+                                <div id="odonto-c4" class="flex gap-1.5 border-r-2 border-slate-400 pr-3"></div>
+                                <div id="odonto-c3" class="flex gap-1.5"></div>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700">Observaciones del Odontograma / Hallazgos Radiográficos:</label>
+                            <input type="text" id="hcHallazgosOdontograma" placeholder="Ej: Pieza 16 caries oclusal-mesial, Pieza 18 ausente..." class="w-full p-2 border rounded text-sm mt-1">
+                        </div>
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200 p-4 rounded-xl space-y-3">
+                        <div class="flex flex-wrap justify-between items-center gap-2">
+                            <div>
+                                <h4 class="font-bold text-slate-800 text-sm uppercase tracking-wider">5. Estudios Complementarios y Archivos Adjuntos (ODF, JPG, Imágenes)</h4>
+                                <p class="text-xs text-slate-500">Carga radiografías, fotografías clínicas, informes en formato ODF (.odt, .ods, .odp) o imágenes (.jpg, .jpeg, .png, .webp).</p>
+                            </div>
+                            <label class="cursor-pointer bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-lg text-xs font-bold shadow">
+                                📎 Cargar Archivo (ODF / JPG / Imagen)
+                                <input type="file" id="inputArchivosEstudios" multiple accept=".odf,.odt,.ods,.odp,.jpg,.jpeg,.png,.webp,.gif,image/*,application/vnd.oasis.opendocument.text,application/vnd.oasis.opendocument.spreadsheet,application/vnd.oasis.opendocument.presentation"
+                                    onchange="manejarCargaArchivosEstudios(event)" class="hidden">
+                            </label>
+                        </div>
+                        <div id="listaArchivosAdjuntos" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-2">
+                            <p class="text-xs text-slate-400 italic col-span-full">No hay archivos adjuntos cargados en este expediente todavía.</p>
+                        </div>
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200 p-4 rounded-xl space-y-4">
+                        <div class="flex flex-wrap justify-between items-center gap-2">
+                            <h4 class="font-bold text-slate-800 text-sm uppercase tracking-wider">6. Diagnóstico, Plan de Tratamiento y Evolución</h4>
+                            <div class="w-full sm:w-72">
+                                <select id="selectPatron" onchange="aplicarPatron()" class="w-full p-1.5 border border-teal-400 rounded text-xs bg-white font-medium">
+                                    <option value="">⚡ Autocompletar con Patrón Clínico...</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700">Diagnóstico Definitivo *</label>
+                                <textarea id="hcDiagnostico" rows="3" placeholder="Ej: Pulpitis reversible en pieza 16, Gingivitis asociada a placa..." class="w-full p-2 border rounded bg-white"></textarea>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700">Plan de Tratamiento Propuesto y Presupuesto:</label>
+                                <textarea id="hcPlanTratamiento" rows="3" placeholder="1. Tartrectomía y profilaxis. 2. Resina compuesta en 16. Presupuesto estimado: $..." class="w-full p-2 border rounded bg-white"></textarea>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700">Procedimiento Realizado Hoy (Evolución de la Cita) *</label>
+                                <textarea id="hcEvolucionHoy" rows="3" placeholder="Se aplica anestesia infiltrativa con Lidocaína 2%, aislamiento absoluto..." class="w-full p-2 border rounded bg-white"></textarea>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700">Récipe / Prescripción Farmacológica y Posología:</label>
+                                <textarea id="hcRecipe" rows="3" placeholder="Ibuprofeno 600mg 1 tab c/8 hrs por 3 días si hay dolor..." class="w-full p-2 border rounded bg-white"></textarea>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700">Días de Reposo Médico / Odontológico Indicados:</label>
+                                <input type="text" id="hcDiasReposo" placeholder="Ej: 48 horas / 2 días a partir de la fecha" class="w-full p-2 border rounded bg-white">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700">Observaciones para Informe / Evaluación Clínica:</label>
+                                <input type="text" id="hcObservacionesDoc" placeholder="Recomendaciones adicionales, control en 7 días..." class="w-full p-2 border rounded bg-white">
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap justify-between items-center gap-4 pt-2 border-t">
+                            <p class="text-xs text-slate-500">Guarda el expediente y sincroniza con el respaldo en Google Drive y la nube.</p>
+                            <div class="flex flex-wrap gap-2">
+                                <button type="button" onclick="guardarEvolucionMedica()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-lg text-sm font-bold shadow">
+                                    💾 Guardar Consulta y Odontograma
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-white border-2 border-indigo-600 p-4 rounded-xl space-y-4">
+                        <div class="flex flex-wrap justify-between items-center gap-3 border-b pb-3">
+                            <div>
+                                <h4 class="font-bold text-indigo-900 text-base uppercase tracking-wider">7. Generador de Documentos Médicos / Odontológicos</h4>
+                                <p class="text-xs text-slate-500">Genera documentos listos para imprimir o guardar en PDF con los datos del especialista, logo y firma digital.</p>
+                            </div>
+                            <div class="flex flex-wrap gap-2">
+                                <button type="button" onclick="generarDocumentoClinico('informe')" class="px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold shadow">📄 Informe Médico</button>
+                                <button type="button" onclick="generarDocumentoClinico('evaluacion')" class="px-3 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-bold shadow">🩺 Evaluación Clínica</button>
+                                <button type="button" onclick="generarDocumentoClinico('reposo')" class="px-3 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold shadow">🛌 Reposo Médico</button>
+                                <button type="button" onclick="generarDocumentoClinico('recipe')" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow">💊 Récipe Médico</button>
+                            </div>
+                        </div>
+                        <div id="contenedorDocumentoGenerado" class="hidden space-y-3">
+                            <div class="flex justify-end gap-2 no-print">
+                                <button type="button" onclick="window.print()" class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-1.5 rounded-lg text-xs font-bold">🖨️ Imprimir / Guardar PDF</button>
+                                <button type="button" onclick="document.getElementById('contenedorDocumentoGenerado').classList.add('hidden')" class="bg-slate-200 hover:bg-slate-300 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-semibold">Cerrar Vista Previa</button>
+                            </div>
+                            <div id="areaDocumentoImprimible" class="bg-white border border-slate-300 rounded-xl p-6 sm:p-8 shadow-sm text-slate-800"></div>
+                        </div>
+                    </div>
+                    <div class="space-y-3">
+                        <h4 class="font-bold text-slate-800">📜 Expediente Cronológico (Desde la Primera Consulta)</h4>
+                        <div id="timelineConsultas" class="space-y-3"></div>
+                    </div>
+                </div>
+            </div>
+            <!-- SECCIÓN PERSONALIZACIÓN, PALETA PASTEL Y SINCRONIZACIÓN -->
+            <div id="seccion-personalizacion" class="hidden bg-white rounded-xl shadow p-6 space-y-6">
+                <div class="border-b pb-4">
+                    <h3 class="text-xl font-bold text-slate-800">Sincronización en Tiempo Real (GitHub Pages), Perfil y Google Drive</h3>
+                    <p class="text-xs text-slate-500">Como GitHub Pages aloja archivos estáticos, el sistema incluye sincronización automática multi-dispositivo mediante un Almacén Cloud JSON para que el calendario, horarios y citas se actualicen al instante entre el administrador y todos los pacientes.</p>
+                </div>
+                <div class="bg-emerald-50 border-2 border-emerald-500 p-4 rounded-xl space-y-3">
+                    <div class="flex flex-wrap justify-between items-center gap-2">
+                        <div>
+                            <h4 class="font-bold text-emerald-900 text-sm uppercase tracking-wider">🌐 Base de Datos en Tiempo Real para GitHub Pages (Multi-Dispositivo)</h4>
+                            <p class="text-xs text-emerald-800">Al abrir la app en GitHub Pages, se crea o conecta automáticamente un canal en la nube que sincroniza cada 5 segundos las citas, horarios y configuración.</p>
+                        </div>
+                        <button type="button" onclick="copiarEnlacePortalPaciente()" class="bg-emerald-700 hover:bg-emerald-800 text-white px-3.5 py-2 rounded-lg text-xs font-bold shadow">
+                            🔗 Copiar Enlace GitHub Sincronizado
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm pt-1">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">ID de Sincronización en Vivo (Compartido en URL):</label>
+                            <input type="text" id="cfgCloudSyncId" placeholder="Se genera automáticamente al iniciar..." class="w-full p-2 border border-emerald-300 rounded bg-white font-mono text-xs">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Endpoint API Personalizado (Opcional - n8n / Apps Script / JSONBin):</label>
+                            <input type="url" id="cfgCustomSyncEndpoint" placeholder="https://api.npoint.io/TU-ID o Webhook n8n" class="w-full p-2 border border-emerald-300 rounded bg-white text-xs">
+                        </div>
+                    </div>
+                </div>
+                <!-- PALETA SUAVE Y PASTEL PARA FONDO, BORDES, ENCABEZADO Y PIE -->
+                <div id="tarjetaPaletaPastelAdmin" class="bg-sky-50/70 border border-sky-200 p-4 rounded-xl space-y-4">
+                    <div class="flex flex-wrap justify-between items-center gap-2">
+                        <div>
+                            <h4 class="font-bold text-sky-950 text-sm uppercase tracking-wider">🎨 Paleta Pastel de Fondo, Bordes, Encabezado y Pie</h4>
+                            <p class="text-xs text-slate-600">Elige exclusivamente combinaciones suaves y pasteles que armonizan fondo, bordes, encabezado y pie de página.</p>
+                        </div>
+                        <span class="text-[11px] bg-white border border-sky-200 text-sky-800 px-2.5 py-1 rounded-full font-semibold">Solo tonos suaves y pasteles</span>
+                    </div>
+                    <div id="gridOpcionesPaletaPastel" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+                </div>
+                <form id="formPersonalizacion" class="space-y-6">
+                    <div class="bg-slate-50 border border-slate-200 p-4 rounded-xl space-y-4">
+                        <h4 class="font-bold text-slate-800 text-sm uppercase tracking-wider">Datos del Especialista y Consultorio</h4>
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Nombre del Especialista *</label>
+                                <input type="text" id="cfgNombreEspecialista" placeholder="Ej: Dra. Alix Botia" class="w-full p-2 border rounded bg-white">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Especialidad *</label>
+                                <input type="text" id="cfgEspecialidad" placeholder="Ej: Odontología General / Rehabilitación Oral" class="w-full p-2 border rounded bg-white">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Registro MPPS / Colegio (COV) *</label>
+                                <input type="text" id="cfgRegistroMPPS" placeholder="Ej: MPPS N° 12345 / COV 67890" class="w-full p-2 border rounded bg-white">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Nombre del Consultorio / Clínica</label>
+                                <input type="text" id="cfgNombreClinica" placeholder="Ej: Centro Odontológico Integral" class="w-full p-2 border rounded bg-white">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Teléfono del Consultorio *</label>
+                                <input type="text" id="cfgTelefonoClinica" placeholder="Ej: +58 414 0000000" class="w-full p-2 border rounded bg-white">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Dirección del Consultorio *</label>
+                                <input type="text" id="cfgDireccionClinica" placeholder="Ej: Av. Principal, Edif. Médico, Piso 2, San Cristóbal" class="w-full p-2 border rounded bg-white">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="bg-slate-50 border border-slate-200 p-4 rounded-xl space-y-3">
+                            <h4 class="font-bold text-slate-800 text-sm uppercase tracking-wider">Logo Digital del Consultorio / Especialista</h4>
+                            <input type="file" id="inputLogoDigital" accept="image/*" onchange="previsualizarImagenConfig(event, 'logo')" class="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-teal-50 file:text-teal-700 hover:file:bg-teal-100">
+                            <div class="flex items-center gap-4 pt-2">
+                                <img id="previewLogoDigital" src="" alt="Vista previa logo" class="hidden h-20 w-20 object-contain border rounded-lg bg-white p-1">
+                                <button type="button" onclick="limpiarImagenConfig('logo')" class="text-xs text-red-600 hover:underline font-semibold">Quitar logo</button>
+                            </div>
+                        </div>
+                        <div class="bg-slate-50 border border-slate-200 p-4 rounded-xl space-y-3">
+                            <h4 class="font-bold text-slate-800 text-sm uppercase tracking-wider">Firma Digital / Sello del Especialista</h4>
+                            <input type="file" id="inputFirmaDigital" accept="image/*" onchange="previsualizarImagenConfig(event, 'firma')" class="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100">
+                            <div class="flex items-center gap-4 pt-2">
+                                <img id="previewFirmaDigital" src="" alt="Vista previa firma" class="hidden h-20 w-32 object-contain border rounded-lg bg-white p-1">
+                                <button type="button" onclick="limpiarImagenConfig('firma')" class="text-xs text-red-600 hover:underline font-semibold">Quitar firma</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-indigo-50/70 border border-indigo-200 p-4 rounded-xl space-y-3">
+                        <h4 class="font-bold text-indigo-900 text-sm uppercase tracking-wider">Respaldo en Google Drive (Base de Datos por Cédula)</h4>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Webhook / Endpoint de Google Drive (n8n / Apps Script)</label>
+                                <input type="url" id="cfgDriveWebhook" placeholder="https://TU-INSTANCIA-N8N.com/webhook/drive-historias" class="w-full p-2 border rounded bg-white">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Nombre / Identificador de Carpeta en Google Drive</label>
+                                <input type="text" id="cfgDriveCarpeta" placeholder="Ej: Historias_Clinicas_Odontologia" class="w-full p-2 border rounded bg-white">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex justify-end">
+                        <button type="submit" class="bg-teal-600 hover:bg-teal-700 text-white px-6 py-2.5 rounded-lg text-sm font-bold shadow">
+                            💾 Guardar Configuración y Sincronizar
+                        </button>
+                    </div>
+                </form>
+            </div>
+            <!-- SECCIÓN PATRONES -->
+            <div id="seccion-plantillas" class="hidden bg-white rounded-xl shadow p-6 space-y-4">
+                <h3 class="text-lg font-bold text-slate-800">Configuración de Patrones Clínicos Odontológicos</h3>
+                <p class="text-sm text-slate-600">Guarda protocolos frecuentes para rellenar la ficha en segundos.</p>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 bg-slate-50 p-4 rounded-xl border">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Diagnóstico / Patología:</label>
+                        <input type="text" id="patronNombre" placeholder="Ej: Caries Dental Dentinaria" class="w-full p-2 border rounded text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Procedimiento / Evolución Estándar:</label>
+                        <input type="text" id="patronMotivo" placeholder="Anestesia infiltrativa, remoción de tejido cariado, resina..." class="w-full p-2 border rounded text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Prescripción / Indicaciones:</label>
+                        <input type="text" id="patronTratamiento" placeholder="Acetaminofén 500mg c/8h SOS dolor." class="w-full p-2 border rounded text-sm">
+                    </div>
+                    <div class="md:col-span-3">
+                        <button type="button" onclick="agregarPatron()" class="bg-teal-600 text-white px-4 py-2 rounded text-sm font-semibold">Guardar Patrón Odontológico</button>
+                    </div>
+                </div>
+                <ul id="listaPatronesGuardados" class="space-y-2 text-sm"></ul>
+            </div>
+            <!-- SECCIÓN VADEMÉCUM -->
+            <div id="seccion-vademecum" class="hidden bg-white rounded-xl shadow p-6 space-y-4">
+                <div class="flex justify-between items-center">
+                    <h3 class="text-lg font-bold text-slate-800">Vademécum Farmacológico Venezuela</h3>
+                    <a href="https://revistacientificafarma.com/vademecum/" target="_blank" rel="noopener noreferrer" class="text-teal-600 text-sm hover:underline font-medium">Abrir en pestaña externa ↗</a>
+                </div>
+                <div class="w-full h-[600px] border border-slate-200 rounded-xl overflow-hidden">
+                    <iframe src="https://revistacientificafarma.com/vademecum/" class="w-full h-full"></iframe>
+                </div>
+            </div>
+            <!-- SECCIÓN USUARIOS -->
+            <div id="seccion-usuarios" class="hidden bg-white rounded-xl shadow p-6 space-y-4">
+                <h3 class="text-lg font-bold text-slate-800">Gestión de Usuarios (Odontólogos / Asistentes)</h3>
+                <form id="formNuevoAdmin" class="grid grid-cols-1 md:grid-cols-3 gap-4 bg-slate-50 p-4 rounded-xl border">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Usuario *</label>
+                        <input type="text" id="nuevoAdminUser" required placeholder="Ej: od.botia" class="w-full p-2 border rounded text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Contraseña *</label>
+                        <input type="password" id="nuevoAdminPass" required placeholder="••••••••" class="w-full p-2 border rounded text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Especialidad / COV</label>
+                        <input type="text" id="nuevoAdminRol" placeholder="Ej: Odontólogo General - COV 12345" class="w-full p-2 border rounded text-sm">
+                    </div>
+                    <div class="md:col-span-3">
+                        <button type="submit" class="bg-teal-600 text-white px-5 py-2 rounded text-sm font-semibold">Crear Usuario</button>
+                    </div>
+                </form>
+                <ul id="listaAdminsLocales" class="space-y-2 text-sm"></ul>
+            </div>
+        </section>
+    </main>
+    <!-- PIE DE PÁGINA ODONTOLÓGICO -->
+    <footer id="appFooter" class="bg-sky-50/90 text-slate-600 border-t border-sky-200 mt-10 transition-colors duration-200">
+        <div class="max-w-7xl mx-auto px-4 py-4 flex flex-col sm:flex-row justify-between items-center gap-2 text-xs">
+            <div class="flex items-center gap-2">
+                <span class="font-bold text-sky-900" id="footerClinicaNombre">OdontoCloud Venezuela</span>
+                <span class="text-slate-400">•</span>
+                <span id="footerInfoEspecialista" class="text-slate-600">Atención odontológica integral • Calma y precisión clínica</span>
+            </div>
+            <div id="footerContactoClinica" class="text-slate-500">
+                San Cristóbal, Táchira • Sincronización en tiempo real
+            </div>
+        </div>
+    </footer>
+    <script>
+        const N8N_URL_DISPONIBILIDAD = "https://TU-INSTANCIA-N8N.com/webhook/consultar-disponibilidad";
+        const N8N_URL_AGENDAR        = "https://TU-INSTANCIA-N8N.com/webhook/agendar-cita";
+        const N8N_URL_ADMIN_CITAS    = "https://TU-INSTANCIA-N8N.com/webhook/admin-citas";
+        const N8N_URL_HISTORIAL      = "https://TU-INSTANCIA-N8N.com/webhook/historial-paciente";
+        const N8N_URL_LOGIN          = "https://TU-INSTANCIA-N8N.com/webhook/login-admin";
+        const N8N_URL_CREAR_ADMIN    = "https://TU-INSTANCIA-N8N.com/webhook/crear-admin";
+        const CANAL_BROADCAST = ('BroadcastChannel' in window) ? new BroadcastChannel('odontocloud_realtime_sync') : null;
+        let intervaloPollingNube = null;
+        let ultimaVersionSincronizada = 0;
+        let sincronizandoAhora = false;
+        function actualizarBadgeSync(estado, texto) {
+            const dot = document.getElementById('indicadorDotSync');
+            const label = document.getElementById('textoEstadoSync');
+            if (!dot || !label) return;
+            label.textContent = texto;
+            if (estado === 'syncing') {
+                dot.className = 'w-2 h-2 rounded-full bg-amber-300 animate-ping';
+            } else if (estado === 'ok') {
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+            } else {
+                dot.className = 'w-2 h-2 rounded-full bg-sky-300';
+            }
+        }
+        function obtenerParametroURL(nombre) {
+            const params = new URLSearchParams(window.location.search);
+            return params.get(nombre) || '';
+        }
+        function obtenerEndpointNubeActivo() {
+            const custom = localStorage.getItem('odontocloud_custom_endpoint') || '';
+            if (custom) return custom;
+            const syncId = obtenerParametroURL('sync') || localStorage.getItem('odontocloud_cloud_sync_id') || '';
+            if (syncId) {
+                if (syncId.startsWith('http')) return syncId;
+                return `https://api.npoint.io/${syncId}`;
+            }
+            return '';
+        }
+        async function inicializarCanalNubeGitHub() {
+            const urlSyncParam = obtenerParametroURL('sync');
+            if (urlSyncParam) {
+                localStorage.setItem('odontocloud_cloud_sync_id', urlSyncParam);
+            }
+            let syncId = localStorage.getItem('odontocloud_cloud_sync_id') || '';
+            const customEndpoint = localStorage.getItem('odontocloud_custom_endpoint') || '';
+            if (!syncId && !customEndpoint) {
+                try {
+                    const estadoInicial = construirPaqueteEstadoGlobal();
+                    const res = await fetch('https://api.npoint.io/', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(estadoInicial)
+                    });
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (data && data.id) {
+                            syncId = data.id;
+                            localStorage.setItem('odontocloud_cloud_sync_id', syncId);
+                            const nuevaUrl = new URL(window.location.href);
+                            nuevaUrl.searchParams.set('sync', syncId);
+                            window.history.replaceState({}, '', nuevaUrl.toString());
+                        }
+                    }
+                } catch (e) {}
+            } else if (syncId && !urlSyncParam && !syncId.startsWith('http')) {
+                const nuevaUrl = new URL(window.location.href);
+                nuevaUrl.searchParams.set('sync', syncId);
+                window.history.replaceState({}, '', nuevaUrl.toString());
+            }
+            const inputId = document.getElementById('cfgCloudSyncId');
+            const inputCustom = document.getElementById('cfgCustomSyncEndpoint');
+            if (inputId) inputId.value = syncId;
+            if (inputCustom) inputCustom.value = customEndpoint;
+        }
+        function construirPaqueteEstadoGlobal() {
+            return {
+                updatedAt: Date.now(),
+                citas: obtenerCitasLocales(),
+                horarios: obtenerConfigHorarios(),
+                especialista: obtenerConfigEspecialista(),
+                patrones: obtenerPatrones(),
+                historias: obtenerBaseHistorias()
+            };
+        }
+        function aplicarPaqueteEstadoGlobal(paquete) {
+            if (!paquete || typeof paquete !== 'object') return;
+            if (paquete.updatedAt && paquete.updatedAt <= ultimaVersionSincronizada) return;
+            ultimaVersionSincronizada = paquete.updatedAt || Date.now();
+            if (Array.isArray(paquete.citas)) localStorage.setItem('citas_odonto_db', JSON.stringify(paquete.citas));
+            if (paquete.horarios && paquete.horarios.dias) localStorage.setItem('config_horarios_laborales_odonto', JSON.stringify(paquete.horarios));
+            if (paquete.especialista && typeof paquete.especialista === 'object') localStorage.setItem('config_especialista_odonto', JSON.stringify(paquete.especialista));
+            if (Array.isArray(paquete.patrones)) localStorage.setItem('patrones_odonto', JSON.stringify(paquete.patrones));
+            if (paquete.historias && typeof paquete.historias === 'object') localStorage.setItem('historias_por_cedula_db', JSON.stringify(paquete.historias));
+            refrescarTodaLaInterfazEnVivo();
+        }
+        async function publicarCambiosEnTiempoReal() {
+            const paquete = construirPaqueteEstadoGlobal();
+            paquete.updatedAt = Date.now();
+            ultimaVersionSincronizada = paquete.updatedAt;
+            if (CANAL_BROADCAST) {
+                CANAL_BROADCAST.postMessage({ tipo: 'SYNC_STATE', paquete });
+            }
+            const endpoint = obtenerEndpointNubeActivo();
+            if (!endpoint) {
+                actualizarBadgeSync('local', 'En vivo • Sincronizado local');
+                return;
+            }
+            actualizarBadgeSync('syncing', 'Publicando cambios...');
+            try {
+                const res = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(paquete)
+                });
+                if (res.ok) {
+                    actualizarBadgeSync('ok', `En vivo • ${new Date().toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`);
+                } else {
+                    actualizarBadgeSync('local', 'En vivo • Modo local activo');
+                }
+            } catch (e) {
+                actualizarBadgeSync('local', 'En vivo • Modo local activo');
+            }
+        }
+        async function descargarCambiosEnTiempoReal(mostrarAlerta = false) {
+            if (sincronizandoAhora) return;
+            const endpoint = obtenerEndpointNubeActivo();
+            if (!endpoint) return;
+            sincronizandoAhora = true;
+            try {
+                const res = await fetch(`${endpoint}${endpoint.includes('?') ? '&' : '?'}t=${Date.now()}`, { cache: 'no-store' });
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data && data.updatedAt && data.updatedAt > ultimaVersionSincronizada) {
+                        aplicarPaqueteEstadoGlobal(data);
+                    }
+                    actualizarBadgeSync('ok', `En vivo • ${new Date().toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`);
+                    if (mostrarAlerta) {
+                        Swal.fire('Sincronizado', 'El calendario, horarios y citas están actualizados en tiempo real.', 'success');
+                    }
+                }
+            } catch (e) {
+            } finally {
+                sincronizandoAhora = false;
+            }
+        }
+        async function forzarSincronizacionGlobal(mostrarAlerta = false) {
+            await descargarCambiosEnTiempoReal(false);
+            await publicarCambiosEnTiempoReal();
+            if (mostrarAlerta) {
+                Swal.fire('Sincronización Completa', 'Todos los datos del calendario y horarios se actualizaron en tiempo real.', 'success');
+            }
+        }
+        if (CANAL_BROADCAST) {
+            CANAL_BROADCAST.onmessage = (event) => {
+                if (event.data && event.data.tipo === 'SYNC_STATE') {
+                    aplicarPaqueteEstadoGlobal(event.data.paquete);
+                }
+            };
+        }
+        window.addEventListener('storage', (e) => {
+            if (['citas_odonto_db', 'config_horarios_laborales_odonto', 'config_especialista_odonto', 'historias_por_cedula_db'].includes(e.key)) {
+                refrescarTodaLaInterfazEnVivo();
+            }
+        });
+        function refrescarTodaLaInterfazEnVivo() {
+            aplicarMarcaEnInterfaz();
+            poblarListaDesplegableFechasPaciente();
+            renderizarCalendarioPaciente();
+            if (inputFecha && inputFecha.value) {
+                evaluarDisponibilidadFechaPaciente(inputFecha.value, false);
+            }
+            if (!document.getElementById('vista-medico').classList.contains('hidden')) {
+                renderizarTablaCitas(obtenerCitasLocales());
+                renderizarCalendarioVisual();
+            }
+        }
+        const DIAS_SEMANA_CONFIG = [
+            { id: 1, nombre: "Lunes" },
+            { id: 2, nombre: "Martes" },
+            { id: 3, nombre: "Miércoles" },
+            { id: 4, nombre: "Jueves" },
+            { id: 5, nombre: "Viernes" },
+            { id: 6, nombre: "Sábado" },
+            { id: 0, nombre: "Domingo" }
+        ];
+        const HORARIOS_BASE_DEFAULT = [
+            "08:00 AM", "08:30 AM", "09:00 AM", "09:30 AM",
+            "10:00 AM", "10:30 AM", "11:00 AM", "11:30 AM",
+            "02:00 PM", "02:30 PM", "03:00 PM", "03:30 PM",
+            "04:00 PM", "04:30 PM"
+        ];
+        function normalizarCedula(ced) {
+            return (ced || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        }
+        function formatearFechaISO(dateObj) {
+            const y = dateObj.getFullYear();
+            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const d = String(dateObj.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+        function obtenerDiaSemanaDesdeISO(fechaISO) {
+            const [y, m, d] = fechaISO.split('-').map(Number);
+            const f = new Date(y, m - 1, d);
+            return f.getDay();
+        }
+        let estadoTemporalHorarios = null;
+        function crearConfigHorariosPorDefecto() {
+            return {
+                rango: { inicioManana: "08:00", finManana: "12:00", inicioTarde: "14:00", finTarde: "17:00", intervalo: 30 },
+                dias: {
+                    1: { activo: true, horas: [...HORARIOS_BASE_DEFAULT] },
+                    2: { activo: true, horas: [...HORARIOS_BASE_DEFAULT] },
+                    3: { activo: true, horas: [...HORARIOS_BASE_DEFAULT] },
+                    4: { activo: true, horas: [...HORARIOS_BASE_DEFAULT] },
+                    5: { activo: true, horas: [...HORARIOS_BASE_DEFAULT] },
+                    6: { activo: false, horas: ["08:00 AM", "08:30 AM", "09:00 AM", "09:30 AM", "10:00 AM", "10:30 AM", "11:00 AM", "11:30 AM"] },
+                    0: { activo: false, horas: [] }
+                }
+            };
+        }
+        function obtenerConfigHorarios() {
+            const guardado = JSON.parse(localStorage.getItem('config_horarios_laborales_odonto'));
+            if (guardado && guardado.dias) return guardado;
+            return crearConfigHorariosPorDefecto();
+        }
+        function guardarConfigHorariosStorage(cfg) {
+            localStorage.setItem('config_horarios_laborales_odonto', JSON.stringify(cfg));
+        }
+        function convertir24a12(hhmm) {
+            let [h, m] = hhmm.split(':').map(Number);
+            const sufijo = h >= 12 ? 'PM' : 'AM';
+            h = h % 12;
+            if (h === 0) h = 12;
+            return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} ${sufijo}`;
+        }
+        function generarListaHorasEntre(inicioStr, finStr, intervaloMin) {
+            if (!inicioStr || !finStr) return [];
+            const [hi, mi] = inicioStr.split(':').map(Number);
+            const [hf, mf] = finStr.split(':').map(Number);
+            let actual = hi * 60 + mi;
+            const fin = hf * 60 + mf;
+            const res = [];
+            while (actual < fin) {
+                const hh = String(Math.floor(actual / 60)).padStart(2, '0');
+                const mm = String(actual % 60).padStart(2, '0');
+                res.push(convertir24a12(`${hh}:${mm}`));
+                actual += intervaloMin;
+            }
+            return res;
+        }
+        function generarFranjasDesdeRango() {
+            if (!estadoTemporalHorarios) estadoTemporalHorarios = obtenerConfigHorarios();
+            const inicioM = document.getElementById('cfgHoraInicioManana').value;
+            const finM = document.getElementById('cfgHoraFinManana').value;
+            const inicioT = document.getElementById('cfgHoraInicioTarde').value;
+            const finT = document.getElementById('cfgHoraFinTarde').value;
+            const intervalo = parseInt(document.getElementById('cfgIntervaloMinutos').value) || 30;
+            const combinadas = [...generarListaHorasEntre(inicioM, finM, intervalo), ...generarListaHorasEntre(inicioT, finT, intervalo)];
+            if (combinadas.length === 0) {
+                return Swal.fire('Rango inválido', 'Verifica que la hora de inicio sea menor que la hora de fin.', 'warning');
+            }
+            estadoTemporalHorarios.rango = { inicioManana: inicioM, finManana: finM, inicioTarde: inicioT, finTarde: finT, intervalo };
+            DIAS_SEMANA_CONFIG.forEach(d => { estadoTemporalHorarios.dias[d.id].horas = [...combinadas]; });
+            renderizarConfiguracionHorarios();
+            Swal.fire('Franjas generadas', `Se generaron ${combinadas.length} bloques horarios por día. Pulsa "Guardar y Publicar Horarios" para activarlos.`, 'info');
+        }
+        function toggleDiaLaboral(diaId, activo) {
+            estadoTemporalHorarios.dias[diaId].activo = activo;
+            renderizarConfiguracionHorarios();
+        }
+        function toggleHoraEnDia(diaId, horaStr) {
+            const lista = estadoTemporalHorarios.dias[diaId].horas;
+            const idx = lista.indexOf(horaStr);
+            if (idx >= 0) lista.splice(idx, 1);
+            else lista.push(horaStr);
+            renderizarConfiguracionHorarios();
+        }
+        function agregarHoraPersonalizadaDia(diaId) {
+            Swal.fire({
+                title: 'Agregar hora específica',
+                input: 'time',
+                inputLabel: 'Selecciona la hora de consulta',
+                showCancelButton: true,
+                confirmButtonText: 'Agregar',
+                cancelButtonText: 'Cancelar',
+                confirmButtonColor: '#0d9488'
+            }).then(res => {
+                if (!res.isConfirmed || !res.value) return;
+                const hora12 = convertir24a12(res.value);
+                const lista = estadoTemporalHorarios.dias[diaId].horas;
+                if (!lista.includes(hora12)) {
+                    lista.push(hora12);
+                    renderizarConfiguracionHorarios();
+                }
+            });
+        }
+        function renderizarConfiguracionHorarios() {
+            if (!estadoTemporalHorarios) estadoTemporalHorarios = obtenerConfigHorarios();
+            if (estadoTemporalHorarios.rango) {
+                document.getElementById('cfgHoraInicioManana').value = estadoTemporalHorarios.rango.inicioManana || "08:00";
+                document.getElementById('cfgHoraFinManana').value = estadoTemporalHorarios.rango.finManana || "12:00";
+                document.getElementById('cfgHoraInicioTarde').value = estadoTemporalHorarios.rango.inicioTarde || "14:00";
+                document.getElementById('cfgHoraFinTarde').value = estadoTemporalHorarios.rango.finTarde || "17:00";
+                document.getElementById('cfgIntervaloMinutos').value = String(estadoTemporalHorarios.rango.intervalo || 30);
+            }
+            const contenedor = document.getElementById('contenedorConfigDiasSemana');
+            contenedor.innerHTML = DIAS_SEMANA_CONFIG.map(dia => {
+                const infoDia = estadoTemporalHorarios.dias[dia.id] || { activo: false, horas: [] };
+                const horasOrdenadas = [...infoDia.horas];
+                return `
+                    <div class="border rounded-xl p-4 ${infoDia.activo ? 'bg-white border-teal-300 shadow-sm' : 'bg-slate-50 border-slate-200 opacity-75'}">
+                        <div class="flex flex-wrap justify-between items-center gap-3 pb-3 border-b border-slate-100">
+                            <label class="inline-flex items-center gap-2.5 cursor-pointer">
+                                <input type="checkbox" ${infoDia.activo ? 'checked' : ''} onchange="toggleDiaLaboral(${dia.id}, this.checked)" class="w-4 h-4 accent-teal-600 rounded">
+                                <span class="font-bold text-slate-800 text-sm">${dia.nombre}</span>
+                                <span class="text-xs px-2 py-0.5 rounded-full font-semibold ${infoDia.activo ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}">
+                                    ${infoDia.activo ? 'Laborable' : 'No laborable'}
+                                </span>
+                            </label>
+                            ${infoDia.activo ? `<button type="button" onclick="agregarHoraPersonalizadaDia(${dia.id})" class="text-xs bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-300 px-2.5 py-1 rounded-lg font-semibold">+ Añadir hora</button>` : ''}
+                        </div>
+                        ${infoDia.activo ? `
+                            <div class="flex flex-wrap gap-2 pt-3">
+                                ${horasOrdenadas.length === 0 ? '<p class="text-xs text-slate-400 italic">Sin horas configuradas. Usa "+ Añadir hora" o el generador superior.</p>' : ''}
+                                ${horasOrdenadas.map(h => `
+                                    <span class="inline-flex items-center gap-1.5 bg-teal-50 border border-teal-300 text-teal-900 px-2.5 py-1 rounded-lg text-xs font-semibold">
+                                        ${h}
+                                        <button type="button" onclick="toggleHoraEnDia(${dia.id}, '${h}')" title="Quitar hora" class="text-red-500 hover:text-red-700 font-bold ml-1">×</button>
+                                    </span>
+                                `).join('')}
+                            </div>
+                        ` : ''}
+                    </div>
+                `;
+            }).join('');
+        }
+        async function guardarConfiguracionHorarios() {
+            guardarConfigHorariosStorage(estadoTemporalHorarios);
+            actualizarResumenDiasEnPortalPaciente();
+            poblarListaDesplegableFechasPaciente();
+            renderizarCalendarioPaciente();
+            await publicarCambiosEnTiempoReal();
+            Swal.fire('Horarios Publicados en Tiempo Real', 'Los días laborables y horarios ya están visibles y actualizados para todos los pacientes.', 'success');
+        }
+        function actualizarResumenDiasEnPortalPaciente() {
+            const cfgHorarios = obtenerConfigHorarios();
+            const activos = DIAS_SEMANA_CONFIG.filter(d => cfgHorarios.dias[d.id] && cfgHorarios.dias[d.id].activo).map(d => d.nombre);
+            const resumenEl = document.getElementById('resumenDiasAtencionPaciente');
+            if (activos.length > 0) resumenEl.textContent = `📅 Días de atención: ${activos.join(', ')}`;
+            else resumenEl.textContent = `📅 Consulta disponibilidad seleccionando una fecha`;
+        }
+        function copiarEnlacePortalPaciente() {
+            const urlObj = new URL(window.location.href.split('#')[0]);
+            const syncId = localStorage.getItem('odontocloud_cloud_sync_id') || '';
+            if (syncId && !syncId.startsWith('http')) urlObj.searchParams.set('sync', syncId);
+            const enlaceFinal = urlObj.toString();
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(enlaceFinal).then(() => {
+                    Swal.fire('Enlace Sincronizado Copiado', 'Compártelo con tus pacientes. El calendario y las horas se actualizarán en tiempo real cuando lo abran.', 'success');
+                }).catch(() => Swal.fire('Enlace del Portal', enlaceFinal, 'info'));
+            } else {
+                Swal.fire('Enlace del Portal', enlaceFinal, 'info');
+            }
+        }
+        let fechaMesPaciente = new Date();
+        function navegarCalendarioPaciente(dir) { fechaMesPaciente.setMonth(fechaMesPaciente.getMonth() + dir); renderizarCalendarioPaciente(); }
+        function irHoyCalendarioPaciente() { fechaMesPaciente = new Date(); renderizarCalendarioPaciente(); }
+        function seleccionarFechaDesdeCalendarioPaciente(fechaISO) {
+            inputFecha.value = fechaISO;
+            evaluarDisponibilidadFechaPaciente(fechaISO, true);
+            renderizarCalendarioPaciente();
+        }
+        function renderizarCalendarioPaciente() {
+            const grid = document.getElementById('gridCalendarioPaciente');
+            const titulo = document.getElementById('tituloMesCalendarioPaciente');
+            if (!grid || !titulo) return;
+            const mesesNombres = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+            const diasCortos = ["Lu", "Ma", "Mi", "Ju", "Vi", "Sá", "Do"];
+            const year = fechaMesPaciente.getFullYear();
+            const month = fechaMesPaciente.getMonth();
+            titulo.textContent = `${mesesNombres[month]} ${year}`;
+            const hoyISO = formatearFechaISO(new Date());
+            const fechaSeleccionadaActual = inputFecha.value || '';
+            const cfgHorarios = obtenerConfigHorarios();
+            const citas = obtenerCitasLocales();
+            const primerDia = new Date(year, month, 1);
+            const ultimoDia = new Date(year, month + 1, 0);
+            const totalDias = ultimoDia.getDate();
+            let offset = primerDia.getDay();
+            offset = offset === 0 ? 6 : offset - 1;
+            let html = diasCortos.map(d => `<div class="text-center text-[11px] font-bold text-slate-500 py-1">${d}</div>`).join('');
+            for (let i = 0; i < offset; i++) html += `<div class="h-12 rounded-lg bg-slate-100/50"></div>`;
+            for (let d = 1; d <= totalDias; d++) {
+                const fObj = new Date(year, month, d);
+                const fISO = formatearFechaISO(fObj);
+                const diaSem = fObj.getDay();
+                const cfgDia = cfgHorarios.dias[diaSem];
+                const esPasado = fISO < hoyISO;
+                const esLaborable = cfgDia && cfgDia.activo && Array.isArray(cfgDia.horas) && cfgDia.horas.length > 0;
+                const citasEseDia = citas.filter(c => c.fecha === fISO).map(c => c.hora);
+                const horasLibres = esLaborable ? cfgDia.horas.filter(h => !citasEseDia.includes(h)).length : 0;
+                const esSeleccionada = fISO === fechaSeleccionadaActual;
+                if (esPasado || !esLaborable) {
+                    html += `<div class="h-12 rounded-lg border border-slate-200 bg-slate-100 text-slate-400 flex flex-col items-center justify-center text-xs select-none"><span class="font-semibold">${d}</span><span class="text-[9px]">Cerrado</span></div>`;
+                } else if (horasLibres === 0) {
+                    html += `<button type="button" onclick="seleccionarFechaDesdeCalendarioPaciente('${fISO}')" class="h-12 rounded-lg border border-rose-300 bg-rose-50 text-rose-700 flex flex-col items-center justify-center text-xs hover:bg-rose-100 transition ${esSeleccionada ? 'ring-2 ring-teal-600' : ''}"><span class="font-bold">${d}</span><span class="text-[9px] font-semibold">Lleno</span></button>`;
+                } else {
+                    html += `<button type="button" onclick="seleccionarFechaDesdeCalendarioPaciente('${fISO}')" class="h-12 rounded-lg border ${esSeleccionada ? 'border-teal-700 bg-teal-600 text-white ring-2 ring-teal-500 shadow' : 'border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100'} flex flex-col items-center justify-center text-xs transition"><span class="font-bold">${d}</span><span class="text-[9px] font-semibold ${esSeleccionada ? 'text-teal-100' : 'text-emerald-700'}">${horasLibres} libres</span></button>`;
+                }
+            }
+            grid.innerHTML = html;
+        }
+        /* ================= PALETAS SUAVES Y PASTELES (ADMIN) ================= */
+        const PALETAS_PASTEL_ODONTO = [
+            {
+                id: "cielo_calma",
+                nombre: "Azul Cielo & Calma",
+                muestra: "linear-gradient(135deg, #f8fbff 0%, #e0f2fe 50%, #ccfbf1 100%)",
+                bodyBg: "#f8fbff",
+                headerBg: "#e0f2fe",
+                headerText: "#0c4a6e",
+                headerSubText: "#0369a1",
+                headerBorder: "#bae6fd",
+                footerBg: "#f0f9ff",
+                footerText: "#334155",
+                footerBorder: "#bae6fd",
+                cardBorder: "#bae6fd",
+                cardBg: "#f0f9ff"
+            },
+            {
+                id: "menta_higiene",
+                nombre: "Menta Suave & Higiene",
+                muestra: "linear-gradient(135deg, #f7fcfa 0%, #d1fae5 55%, #e0f2fe 100%)",
+                bodyBg: "#f7fcfa",
+                headerBg: "#d1fae5",
+                headerText: "#064e3b",
+                headerSubText: "#047857",
+                headerBorder: "#a7f3d0",
+                footerBg: "#ecfdf5",
+                footerText: "#334155",
+                footerBorder: "#a7f3d0",
+                cardBorder: "#a7f3d0",
+                cardBg: "#ecfdf5"
+            },
+            {
+                id: "brisa_serena",
+                nombre: "Brisa Serena & Arena Suave",
+                muestra: "linear-gradient(135deg, #fcfbfa 0%, #e0f2fe 55%, #fef3c7 100%)",
+                bodyBg: "#fcfbfa",
+                headerBg: "#e0f2fe",
+                headerText: "#0f172a",
+                headerSubText: "#0284c7",
+                headerBorder: "#cbd5e1",
+                footerBg: "#fef9ec",
+                footerText: "#475569",
+                footerBorder: "#fde68a",
+                cardBorder: "#cbd5e1",
+                cardBg: "#f8fafc"
+            },
+            {
+                id: "lavanda_niebla",
+                nombre: "Niebla Suave & Aguamarina",
+                muestra: "linear-gradient(135deg, #fafbff 0%, #e0e7ff 50%, #ccfbf1 100%)",
+                bodyBg: "#fafbff",
+                headerBg: "#e0e7ff",
+                headerText: "#1e293b",
+                headerSubText: "#4338ca",
+                headerBorder: "#c7d2fe",
+                footerBg: "#f0fdfa",
+                footerText: "#334155",
+                footerBorder: "#99f6e4",
+                cardBorder: "#c7d2fe",
+                cardBg: "#f5f7ff"
+            }
+        ];
+        function obtenerPaletaActiva() {
+            const cfg = obtenerConfigEspecialista();
+            return PALETAS_PASTEL_ODONTO.find(p => p.id === cfg.paletaPastelId) || PALETAS_PASTEL_ODONTO[0];
+        }
+        function aplicarPaletaPastelUI() {
+            const cfg = obtenerConfigEspecialista();
+            const paleta = obtenerPaletaActiva();
+            const bodyEl = document.getElementById('appBody');
+            const headerEl = document.getElementById('appHeader');
+            const footerEl = document.getElementById('appFooter');
+            const subHeaderEl = document.getElementById('headerSubtituloEspecialista');
+            const tarjetaPaleta = document.getElementById('tarjetaPaletaPastelAdmin');
+            if (bodyEl) bodyEl.style.backgroundColor = paleta.bodyBg;
+            if (headerEl) {
+                headerEl.style.backgroundColor = paleta.headerBg;
+                headerEl.style.color = paleta.headerText;
+                headerEl.style.borderColor = paleta.headerBorder;
+            }
+            if (subHeaderEl) subHeaderEl.style.color = paleta.headerSubText;
+            if (footerEl) {
+                footerEl.style.backgroundColor = paleta.footerBg;
+                footerEl.style.color = paleta.footerText;
+                footerEl.style.borderColor = paleta.footerBorder;
+            }
+            if (tarjetaPaleta) {
+                tarjetaPaleta.style.backgroundColor = paleta.cardBg;
+                tarjetaPaleta.style.borderColor = paleta.cardBorder;
+            }
+            const fClinica = document.getElementById('footerClinicaNombre');
+            const fEsp = document.getElementById('footerInfoEspecialista');
+            const fCont = document.getElementById('footerContactoClinica');
+            if (fClinica) fClinica.textContent = cfg.nombreClinica || 'OdontoCloud Venezuela';
+            if (fEsp) {
+                const detalle = [cfg.nombreEspecialista, cfg.especialidad].filter(Boolean).join(' • ');
+                fEsp.textContent = detalle || 'Atención odontológica integral • Calma y confianza clínica';
+            }
+            if (fCont) {
+                const contacto = [cfg.direccionClinica, cfg.telefonoClinica].filter(Boolean).join(' • ');
+                fCont.textContent = contacto || 'San Cristóbal, Táchira • Sincronización en tiempo real';
+            }
+            renderizarSelectorPaletasPastel(paleta.id);
+        }
+        function renderizarSelectorPaletasPastel(idSeleccionado) {
+            const grid = document.getElementById('gridOpcionesPaletaPastel');
+            if (!grid) return;
+            grid.innerHTML = PALETAS_PASTEL_ODONTO.map(p => {
+                const activa = p.id === idSeleccionado;
+                return `
+                    <button type="button" onclick="seleccionarPaletaPastelAdmin('${p.id}')"
+                        class="text-left p-3 rounded-xl border-2 transition flex flex-col gap-2 bg-white ${activa ? 'border-sky-700 ring-2 ring-sky-200 shadow-sm' : 'border-slate-200 hover:border-sky-300'}">
+                        <div class="h-8 w-full rounded-lg border border-slate-200" style="background: ${p.muestra};"></div>
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-xs font-bold text-slate-800">${p.nombre}</span>
+                            ${activa ? '<span class="text-[10px] bg-sky-100 text-sky-800 px-1.5 py-0.5 rounded font-bold">Activa</span>' : ''}
+                        </div>
+                        <div class="flex items-center gap-1.5 text-[10px] text-slate-500">
+                            <span class="w-3 h-3 rounded-full border" style="background:${p.headerBg}; border-color:${p.headerBorder};"></span>
+                            <span>Encabezado</span>
+                            <span class="w-3 h-3 rounded-full border ml-1" style="background:${p.footerBg}; border-color:${p.footerBorder};"></span>
+                            <span>Pie</span>
+                        </div>
+                    </button>
+                `;
+            }).join('');
+        }
+        async function seleccionarPaletaPastelAdmin(paletaId) {
+            const cfg = obtenerConfigEspecialista();
+            cfg.paletaPastelId = paletaId;
+            guardarConfigEspecialista(cfg);
+            aplicarPaletaPastelUI();
+            await publicarCambiosEnTiempoReal();
+        }
+        let tempLogoBase64 = "";
+        let tempFirmaBase64 = "";
+        let archivosAdjuntosActuales = [];
+        function obtenerConfigEspecialista() {
+            return JSON.parse(localStorage.getItem('config_especialista_odonto')) || {
+                nombreEspecialista: "Odontólogo Tratante",
+                especialidad: "Odontología General",
+                registroMPPS: "MPPS / COV",
+                nombreClinica: "OdontoCloud Venezuela",
+                telefonoClinica: "+58 414 0000000",
+                direccionClinica: "San Cristóbal, Táchira, Venezuela",
+                logoBase64: "",
+                firmaBase64: "",
+                driveWebhook: "",
+                driveCarpeta: "Historias_Clinicas_Odontologia"
+            };
+        }
+        function guardarConfigEspecialista(cfg) {
+            localStorage.setItem('config_especialista_odonto', JSON.stringify(cfg));
+        }
+        function aplicarMarcaEnInterfaz() {
+            const cfg = obtenerConfigEspecialista();
+            aplicarPaletaPastelUI();
+            const headerTitulo = document.getElementById('headerTituloClinica');
+            const headerSub = document.getElementById('headerSubtituloEspecialista');
+            const headerLogo = document.getElementById('headerLogoClinica');
+            const pacienteLogo = document.getElementById('pacienteLogoClinica');
+            const pacienteTitulo = document.getElementById('pacienteTituloCita');
+            headerTitulo.textContent = `🦷 ${cfg.nombreClinica || 'OdontoCloud Venezuela'}`;
+            if (cfg.nombreEspecialista || cfg.especialidad || cfg.registroMPPS) {
+                headerSub.textContent = `${cfg.nombreEspecialista || ''} • ${cfg.especialidad || ''} • ${cfg.registroMPPS || ''}`;
+                headerSub.classList.remove('hidden');
+            }
+            if (cfg.logoBase64) {
+                headerLogo.src = cfg.logoBase64;
+                headerLogo.classList.remove('hidden');
+                pacienteLogo.src = cfg.logoBase64;
+                pacienteLogo.classList.remove('hidden');
+            } else {
+                headerLogo.classList.add('hidden');
+                pacienteLogo.classList.add('hidden');
+            }
+            if (cfg.nombreClinica) pacienteTitulo.textContent = `Agenda tu Cita - ${cfg.nombreClinica}`;
+            actualizarResumenDiasEnPortalPaciente();
+            document.getElementById('cfgNombreEspecialista').value = cfg.nombreEspecialista || '';
+            document.getElementById('cfgEspecialidad').value = cfg.especialidad || '';
+            document.getElementById('cfgRegistroMPPS').value = cfg.registroMPPS || '';
+            document.getElementById('cfgNombreClinica').value = cfg.nombreClinica || '';
+            document.getElementById('cfgTelefonoClinica').value = cfg.telefonoClinica || '';
+            document.getElementById('cfgDireccionClinica').value = cfg.direccionClinica || '';
+            document.getElementById('cfgDriveWebhook').value = cfg.driveWebhook || '';
+            document.getElementById('cfgDriveCarpeta').value = cfg.driveCarpeta || 'Historias_Clinicas_Odontologia';
+            tempLogoBase64 = cfg.logoBase64 || '';
+            tempFirmaBase64 = cfg.firmaBase64 || '';
+            const prevLogo = document.getElementById('previewLogoDigital');
+            const prevFirma = document.getElementById('previewFirmaDigital');
+            if (tempLogoBase64) { prevLogo.src = tempLogoBase64; prevLogo.classList.remove('hidden'); }
+            else { prevLogo.classList.add('hidden'); }
+            if (tempFirmaBase64) { prevFirma.src = tempFirmaBase64; prevFirma.classList.remove('hidden'); }
+            else { prevFirma.classList.add('hidden'); }
+        }
+        function previsualizarImagenConfig(event, tipo) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                if (tipo === 'logo') {
+                    tempLogoBase64 = e.target.result;
+                    const img = document.getElementById('previewLogoDigital');
+                    img.src = tempLogoBase64;
+                    img.classList.remove('hidden');
+                } else {
+                    tempFirmaBase64 = e.target.result;
+                    const img = document.getElementById('previewFirmaDigital');
+                    img.src = tempFirmaBase64;
+                    img.classList.remove('hidden');
+                }
+            };
+            reader.readAsDataURL(file);
+        }
+        function limpiarImagenConfig(tipo) {
+            if (tipo === 'logo') {
+                tempLogoBase64 = '';
+                document.getElementById('inputLogoDigital').value = '';
+                document.getElementById('previewLogoDigital').classList.add('hidden');
+            } else {
+                tempFirmaBase64 = '';
+                document.getElementById('inputFirmaDigital').value = '';
+                document.getElementById('previewFirmaDigital').classList.add('hidden');
+            }
+        }
+        document.getElementById('formPersonalizacion').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const nuevoSyncId = document.getElementById('cfgCloudSyncId').value.trim();
+            const nuevoCustomEndpoint = document.getElementById('cfgCustomSyncEndpoint').value.trim();
+            if (nuevoSyncId) localStorage.setItem('odontocloud_cloud_sync_id', nuevoSyncId);
+            localStorage.setItem('odontocloud_custom_endpoint', nuevoCustomEndpoint);
+            const cfg = {
+                nombreEspecialista: document.getElementById('cfgNombreEspecialista').value.trim(),
+                especialidad: document.getElementById('cfgEspecialidad').value.trim(),
+                registroMPPS: document.getElementById('cfgRegistroMPPS').value.trim(),
+                nombreClinica: document.getElementById('cfgNombreClinica').value.trim(),
+                telefonoClinica: document.getElementById('cfgTelefonoClinica').value.trim(),
+                direccionClinica: document.getElementById('cfgDireccionClinica').value.trim(),
+                paletaPastelId: obtenerConfigEspecialista().paletaPastelId || 'cielo_calma',
+                driveWebhook: document.getElementById('cfgDriveWebhook').value.trim(),
+                driveCarpeta: document.getElementById('cfgDriveCarpeta').value.trim() || 'Historias_Clinicas_Odontologia',
+                logoBase64: tempLogoBase64,
+                firmaBase64: tempFirmaBase64
+            };
+            guardarConfigEspecialista(cfg);
+            aplicarMarcaEnInterfaz();
+            await publicarCambiosEnTiempoReal();
+            Swal.fire('Guardado y Sincronizado', 'Configuración actualizada en tiempo real.', 'success');
+        });
+        function obtenerBaseHistorias() { return JSON.parse(localStorage.getItem('historias_por_cedula_db')) || {}; }
+        function guardarBaseHistorias(db) { localStorage.setItem('historias_por_cedula_db', JSON.stringify(db)); }
+        async function respaldarEnGoogleDrive(expediente) {
+            const cfg = obtenerConfigEspecialista();
+            const endpoint = cfg.driveWebhook || N8N_URL_HISTORIAL;
+            const payload = {
+                accion: "guardar_historia_drive",
+                carpetaDrive: cfg.driveCarpeta || "Historias_Clinicas_Odontologia",
+                cedula: expediente.cedula,
+                cedulaNormalizada: normalizarCedula(expediente.cedula),
+                especialista: {
+                    nombre: cfg.nombreEspecialista,
+                    especialidad: cfg.especialidad,
+                    registroMPPS: cfg.registroMPPS,
+                    consultorio: cfg.nombreClinica,
+                    telefono: cfg.telefonoClinica,
+                    direccion: cfg.direccionClinica
+                },
+                expediente
+            };
+            try {
+                const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                if (res.ok) {
+                    document.getElementById('estadoDrivePaciente').textContent = `Respaldado en Drive (${new Date().toLocaleTimeString('es-VE')})`;
+                    return true;
+                }
+            } catch (err) {}
+            document.getElementById('estadoDrivePaciente').textContent = `Guardado y sincronizado en nube`;
+            return false;
+        }
+        async function consultarGoogleDrivePorCedula(cedulaBuscada) {
+            const cfg = obtenerConfigEspecialista();
+            const endpoint = cfg.driveWebhook || N8N_URL_HISTORIAL;
+            try {
+                const url = `${endpoint}?accion=buscar_cedula&cedula=${encodeURIComponent(cedulaBuscada)}&carpeta=${encodeURIComponent(cfg.driveCarpeta || '')}`;
+                const res = await fetch(url);
+                if (!res.ok) return null;
+                const data = await res.json();
+                return data.historia || data.expediente || null;
+            } catch (e) { return null; }
+        }
+        async function sincronizarHistorialDrive() {
+            const cedula = document.getElementById('hcCedula').value.trim() || document.getElementById('buscarCedulaInput').value.trim();
+            if (!cedula) return Swal.fire('Cédula requerida', 'Ingresa o carga un paciente por número de cédula para respaldar su historia.', 'warning');
+            const db = obtenerBaseHistorias();
+            const clave = normalizarCedula(cedula);
+            const expedienteActual = db[clave] || construirObjetoExpedienteDesdeFormulario();
+            const enviado = await respaldarEnGoogleDrive(expedienteActual);
+            await publicarCambiosEnTiempoReal();
+            Swal.fire(enviado ? 'Respaldado en Google Drive' : 'Sincronizado en la Nube', `La historia clínica asociada a la cédula ${cedula} ha sido actualizada.`, 'success');
+        }
+        function manejarCargaArchivosEstudios(event) {
+            const files = Array.from(event.target.files || []);
+            if (files.length === 0) return;
+            files.forEach(file => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    archivosAdjuntosActuales.push({
+                        id: 'adj-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+                        nombre: file.name,
+                        tipo: file.type || 'archivo',
+                        tamanoKB: Math.max(1, Math.round(file.size / 1024)),
+                        dataUrl: e.target.result,
+                        fechaCarga: new Date().toLocaleDateString('es-VE')
+                    });
+                    renderizarArchivosAdjuntos();
+                };
+                reader.readAsDataURL(file);
+            });
+            event.target.value = '';
+        }
+        function renderizarArchivosAdjuntos() {
+            const contenedor = document.getElementById('listaArchivosAdjuntos');
+            if (!archivosAdjuntosActuales || archivosAdjuntosActuales.length === 0) {
+                contenedor.innerHTML = `<p class="text-xs text-slate-400 italic col-span-full">No hay archivos adjuntos cargados en este expediente todavía.</p>`;
+                return;
+            }
+            contenedor.innerHTML = archivosAdjuntosActuales.map((arc, idx) => {
+                const esImagen = (arc.tipo && arc.tipo.startsWith('image/')) || /\.(jpg|jpeg|png|webp|gif)$/i.test(arc.nombre);
+                const esODF = /\.(odf|odt|ods|odp)$/i.test(arc.nombre) || (arc.tipo && arc.tipo.includes('opendocument'));
+                return `
+                    <div class="bg-white border border-slate-200 rounded-xl p-3 flex flex-col justify-between gap-2 shadow-sm">
+                        <div class="flex items-start gap-3">
+                            ${esImagen ? `<img src="${arc.dataUrl}" alt="${arc.nombre}" class="w-14 h-14 object-cover rounded-lg border shrink-0">` : `<div class="w-14 h-14 rounded-lg bg-indigo-50 border border-indigo-200 flex items-center justify-center text-xs font-bold text-indigo-700 shrink-0">${esODF ? 'ODF' : 'FILE'}</div>`}
+                            <div class="min-w-0 flex-1">
+                                <p class="text-xs font-bold text-slate-800 truncate" title="${arc.nombre}">${arc.nombre}</p>
+                                <p class="text-[11px] text-slate-500">${arc.tamanoKB} KB • ${arc.fechaCarga}</p>
+                            </div>
+                        </div>
+                        <div class="flex justify-between items-center pt-2 border-t text-xs">
+                            <a href="${arc.dataUrl}" download="${arc.nombre}" class="text-teal-700 font-semibold hover:underline">⬇️ Descargar</a>
+                            <button type="button" onclick="eliminarArchivoAdjunto(${idx})" class="text-red-600 font-semibold hover:underline">Quitar</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+        function eliminarArchivoAdjunto(index) { archivosAdjuntosActuales.splice(index, 1); renderizarArchivosAdjuntos(); }
+        function obtenerCitasLocales() {
+            const hoyStr = formatearFechaISO(new Date());
+            const manana = new Date(); manana.setDate(manana.getDate() + 1);
+            const mananaStr = formatearFechaISO(manana);
+            return JSON.parse(localStorage.getItem('citas_odonto_db')) || [
+                { id: "c1", fecha: hoyStr, hora: "09:00 AM", nombre: "Ana María Rodríguez", cedula: "V-18456789", edad: 28, telefono: "+58 414 1234567" },
+                { id: "c2", fecha: hoyStr, hora: "10:30 AM", nombre: "Carlos Eduardo Mendoza", cedula: "V-14222333", edad: 42, telefono: "+58 424 9876543" },
+                { id: "c3", fecha: mananaStr, hora: "02:00 PM", nombre: "Valeria Sofía Pérez", cedula: "V-24555666", edad: 23, telefono: "+58 412 5554433" }
+            ];
+        }
+        function guardarCitasLocales(citas) { localStorage.setItem('citas_odonto_db', JSON.stringify(citas)); }
+        let vistaCalendarioActual = 'semana';
+        let fechaReferenciaCalendario = new Date();
+        function cambiarVistaCalendario(tipo) {
+            vistaCalendarioActual = tipo;
+            document.getElementById('btnCalSemana').className = tipo === 'semana' ? 'px-3 py-1 bg-teal-600 text-white rounded text-xs font-semibold' : 'px-3 py-1 text-slate-700 rounded text-xs font-semibold';
+            document.getElementById('btnCalMes').className = tipo === 'mes' ? 'px-3 py-1 bg-teal-600 text-white rounded text-xs font-semibold' : 'px-3 py-1 text-slate-700 rounded text-xs font-semibold';
+            renderizarCalendarioVisual();
+        }
+        function navegarCalendario(direccion) {
+            if (vistaCalendarioActual === 'semana') fechaReferenciaCalendario.setDate(fechaReferenciaCalendario.getDate() + (direccion * 7));
+            else fechaReferenciaCalendario.setMonth(fechaReferenciaCalendario.getMonth() + direccion);
+            renderizarCalendarioVisual();
+        }
+        function irHoyCalendario() { fechaReferenciaCalendario = new Date(); renderizarCalendarioVisual(); }
+        function renderizarCalendarioVisual() {
+            const contenedor = document.getElementById('contenedorCalendarioVisual');
+            const titulo = document.getElementById('tituloPeriodoCalendario');
+            const citas = obtenerCitasLocales();
+            const hoyISO = formatearFechaISO(new Date());
+            const mesesNombres = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+            const diasNombres = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+            if (vistaCalendarioActual === 'semana') {
+                const ref = new Date(fechaReferenciaCalendario);
+                const diaSemana = ref.getDay();
+                const diffLunes = diaSemana === 0 ? -6 : 1 - diaSemana;
+                const lunes = new Date(ref); lunes.setDate(ref.getDate() + diffLunes);
+                const domingo = new Date(lunes); domingo.setDate(lunes.getDate() + 6);
+                titulo.textContent = `Semana del ${lunes.getDate()} de ${mesesNombres[lunes.getMonth()]} al ${domingo.getDate()} de ${mesesNombres[domingo.getMonth()]} ${domingo.getFullYear()}`;
+                let html = `<div class="grid grid-cols-7 gap-2 min-w-[750px]">`;
+                for (let i = 0; i < 7; i++) {
+                    const diaActual = new Date(lunes); diaActual.setDate(lunes.getDate() + i);
+                    const fechaISO = formatearFechaISO(diaActual);
+                    const citasDia = citas.filter(c => c.fecha === fechaISO).sort((a, b) => a.hora.localeCompare(b.hora));
+                    const esHoy = fechaISO === hoyISO;
+                    html += `
+                        <div class="border rounded-xl p-2.5 min-h-[160px] flex flex-col ${esHoy ? 'bg-teal-50/70 border-teal-500 ring-1 ring-teal-500' : 'bg-slate-50 border-slate-200'}">
+                            <div class="flex justify-between items-center border-b pb-1.5 mb-2">
+                                <span class="text-xs font-bold uppercase text-slate-600">${diasNombres[i]}</span>
+                                <span class="text-xs font-bold px-2 py-0.5 rounded-full ${esHoy ? 'bg-teal-600 text-white' : 'bg-slate-200 text-slate-700'}">${diaActual.getDate()}</span>
+                            </div>
+                            <div class="space-y-1.5 flex-1">
+                                ${citasDia.length === 0 ? '<p class="text-[11px] text-slate-400 italic text-center pt-4">Sin citas</p>' : ''}
+                                ${citasDia.map(c => `
+                                    <div onclick="atenderPaciente('${c.id}')" title="Clic para atender a ${c.nombre}" class="cursor-pointer bg-white border-l-4 border-l-teal-600 p-1.5 rounded shadow-sm hover:bg-teal-50 transition text-xs">
+                                        <div class="font-bold text-teal-700">${c.hora}</div>
+                                        <div class="font-medium text-slate-800 truncate">${c.nombre}</div>
+                                        <div class="text-[10px] text-slate-500">${c.cedula}</div>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+                    `;
+                }
+                html += `</div>`;
+                contenedor.innerHTML = html;
+            } else {
+                const year = fechaReferenciaCalendario.getFullYear();
+                const month = fechaReferenciaCalendario.getMonth();
+                titulo.textContent = `${mesesNombres[month]} ${year}`;
+                const primerDiaMes = new Date(year, month, 1);
+                const ultimoDiaMes = new Date(year, month + 1, 0);
+                const totalDias = ultimoDiaMes.getDate();
+                let inicioSemana = primerDiaMes.getDay();
+                inicioSemana = inicioSemana === 0 ? 6 : inicioSemana - 1;
+                let html = `<div class="grid grid-cols-7 gap-1.5 min-w-[750px]">`;
+                diasNombres.forEach(d => { html += `<div class="text-center text-xs font-bold text-slate-600 py-1.5 bg-slate-100 rounded">${d}</div>`; });
+                for (let v = 0; v < inicioSemana; v++) html += `<div class="border border-slate-100 bg-slate-50/40 rounded-lg min-h-[95px]"></div>`;
+                for (let d = 1; d <= totalDias; d++) {
+                    const fechaObj = new Date(year, month, d);
+                    const fechaISO = formatearFechaISO(fechaObj);
+                    const citasDia = citas.filter(c => c.fecha === fechaISO).sort((a, b) => a.hora.localeCompare(b.hora));
+                    const esHoy = fechaISO === hoyISO;
+                    html += `
+                        <div class="border rounded-lg p-1.5 min-h-[95px] flex flex-col ${esHoy ? 'bg-teal-50 border-teal-500 ring-1 ring-teal-500' : 'bg-white border-slate-200'}">
+                            <div class="flex justify-between items-center mb-1">
+                                <span class="text-xs font-bold ${esHoy ? 'bg-teal-600 text-white px-1.5 rounded-full' : 'text-slate-700'}">${d}</span>
+                                ${citasDia.length > 0 ? `<span class="text-[10px] bg-teal-100 text-teal-800 px-1.5 rounded font-semibold">${citasDia.length}</span>` : ''}
+                            </div>
+                            <div class="space-y-1 overflow-y-auto max-h-[65px]">
+                                ${citasDia.map(c => `<div onclick="atenderPaciente('${c.id}')" class="cursor-pointer bg-teal-600 text-white text-[10px] px-1.5 py-0.5 rounded truncate hover:bg-teal-700">${c.hora} - ${c.nombre}</div>`).join('')}
+                            </div>
+                        </div>
+                    `;
+                }
+                html += `</div>`;
+                contenedor.innerHTML = html;
+            }
+        }
+        async function cargarCitasAdmin() {
+            await descargarCambiosEnTiempoReal(false);
+            try {
+                const res = await fetch(N8N_URL_ADMIN_CITAS);
+                const data = await res.json();
+                if (data.citas && data.citas.length > 0) guardarCitasLocales(data.citas);
+            } catch (e) {}
+            renderizarTablaCitas(obtenerCitasLocales());
+            renderizarCalendarioVisual();
+        }
+        function renderizarTablaCitas(citas) {
+            const tbody = document.getElementById('tablaCitasAdmin');
+            const ordenadas = [...citas].sort((a, b) => `${a.fecha} ${a.hora}`.localeCompare(`${b.fecha} ${b.hora}`));
+            if (ordenadas.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-slate-500">No hay citas agendadas actualmente.</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = ordenadas.map(c => `
+                <tr class="hover:bg-slate-50 transition">
+                    <td class="p-3 font-medium text-slate-700">${c.fecha}</td>
+                    <td class="p-3 text-teal-700 font-bold">${c.hora}</td>
+                    <td class="p-3 font-semibold text-slate-800">${c.nombre}</td>
+                    <td class="p-3 text-slate-600">${c.cedula}</td>
+                    <td class="p-3 text-slate-600">${c.edad || '-'} años</td>
+                    <td class="p-3 text-slate-600">${c.telefono}</td>
+                    <td class="p-3 text-right">
+                        <div class="inline-flex items-center justify-end gap-1.5">
+                            <button type="button" onclick="abrirModalCitaAdmin('${c.id}')" title="Editar Cita" class="px-2.5 py-1.5 bg-amber-100 text-amber-800 hover:bg-amber-200 rounded-lg text-xs font-semibold">✏️ Editar</button>
+                            <button type="button" onclick="eliminarCitaAdmin('${c.id}')" title="Borrar Cita" class="px-2.5 py-1.5 bg-red-100 text-red-700 hover:bg-red-200 rounded-lg text-xs font-semibold">🗑️ Borrar</button>
+                            <button type="button" onclick="atenderPaciente('${c.id}')" class="px-3.5 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-bold shadow-sm flex items-center gap-1">🩺 Atender</button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+        function abrirModalCitaAdmin(idCita = null) {
+            const citas = obtenerCitasLocales();
+            const citaExistente = idCita ? citas.find(c => c.id === idCita) : null;
+            const cfgHorarios = obtenerConfigHorarios();
+            const todasLasHorasPosibles = Array.from(new Set(Object.values(cfgHorarios.dias).flatMap(d => d.horas || [])));
+            const poolHoras = todasLasHorasPosibles.length > 0 ? todasLasHorasPosibles : HORARIOS_BASE_DEFAULT;
+            const opcionesHoras = poolHoras.map(h => `<option value="${h}" ${citaExistente && citaExistente.hora === h ? 'selected' : ''}>${h}</option>`).join('');
+            Swal.fire({
+                title: citaExistente ? '✏️ Editar Cita Agendada' : '➕ Realizar Nueva Cita',
+                html: `
+                    <div class="space-y-3 text-left text-sm mt-2">
+                        <div><label class="block text-xs font-bold text-slate-700">Nombre Completo *</label><input type="text" id="modalNombre" value="${citaExistente ? citaExistente.nombre : ''}" placeholder="Ej: María Pérez" class="w-full p-2 border rounded-lg"></div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div><label class="block text-xs font-bold text-slate-700">Cédula *</label><input type="text" id="modalCedula" value="${citaExistente ? citaExistente.cedula : ''}" placeholder="Ej: V-12345678" class="w-full p-2 border rounded-lg"></div>
+                            <div><label class="block text-xs font-bold text-slate-700">Edad *</label><input type="number" id="modalEdad" value="${citaExistente ? citaExistente.edad : ''}" placeholder="Ej: 30" class="w-full p-2 border rounded-lg"></div>
+                        </div>
+                        <div><label class="block text-xs font-bold text-slate-700">Teléfono *</label><input type="tel" id="modalTelefono" value="${citaExistente ? citaExistente.telefono : ''}" placeholder="+58 414 0000000" class="w-full p-2 border rounded-lg"></div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div><label class="block text-xs font-bold text-slate-700">Fecha *</label><input type="date" id="modalFecha" value="${citaExistente ? citaExistente.fecha : formatearFechaISO(new Date())}" class="w-full p-2 border rounded-lg"></div>
+                            <div><label class="block text-xs font-bold text-slate-700">Hora *</label><select id="modalHora" class="w-full p-2 border rounded-lg">${opcionesHoras}</select></div>
+                        </div>
+                    </div>
+                `,
+                showCancelButton: true,
+                confirmButtonText: citaExistente ? 'Guardar Cambios' : 'Agendar Cita',
+                cancelButtonText: 'Cancelar',
+                confirmButtonColor: '#0d9488',
+                preConfirm: () => {
+                    const nombre = document.getElementById('modalNombre').value.trim();
+                    const cedula = document.getElementById('modalCedula').value.trim();
+                    const edad = document.getElementById('modalEdad').value.trim();
+                    const telefono = document.getElementById('modalTelefono').value.trim();
+                    const fecha = document.getElementById('modalFecha').value;
+                    const hora = document.getElementById('modalHora').value;
+                    if (!nombre || !cedula || !fecha || !hora) {
+                        Swal.showValidationMessage('Nombre, cédula, fecha y hora son obligatorios');
+                        return false;
+                    }
+                    return { nombre, cedula, edad, telefono, fecha, hora };
+                }
+            }).then(async (result) => {
+                if (!result.isConfirmed) return;
+                const datos = result.value;
+                let lista = obtenerCitasLocales();
+                if (citaExistente) {
+                    lista = lista.map(item => item.id === idCita ? { ...item, ...datos } : item);
+                } else {
+                    const nueva = { id: 'cita-' + Date.now(), ...datos };
+                    lista.push(nueva);
+                    try { await fetch(N8N_URL_AGENDAR, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(nueva) }); } catch (e) {}
+                }
+                guardarCitasLocales(lista);
+                renderizarTablaCitas(lista);
+                renderizarCalendarioVisual();
+                renderizarCalendarioPaciente();
+                await publicarCambiosEnTiempoReal();
+                Swal.fire('Listo', citaExistente ? 'Cita actualizada en tiempo real' : 'Nueva cita agendada y sincronizada', 'success');
+            });
+        }
+        function eliminarCitaAdmin(idCita) {
+            Swal.fire({
+                title: '¿Borrar esta cita?',
+                text: 'Se eliminará de la agenda y el horario quedará libre en tiempo real para los pacientes.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#dc2626',
+                confirmButtonText: 'Sí, borrar',
+                cancelButtonText: 'Cancelar'
+            }).then(async (res) => {
+                if (res.isConfirmed) {
+                    const filtradas = obtenerCitasLocales().filter(c => c.id !== idCita);
+                    guardarCitasLocales(filtradas);
+                    renderizarTablaCitas(filtradas);
+                    renderizarCalendarioVisual();
+                    renderizarCalendarioPaciente();
+                    await publicarCambiosEnTiempoReal();
+                    Swal.fire('Eliminada', 'La cita ha sido borrada y el horario se liberó.', 'success');
+                }
+            });
+        }
+        function atenderPaciente(idCita) {
+            const cita = obtenerCitasLocales().find(c => c.id === idCita);
+            if (!cita) return;
+            cambiarPestanaMedico('historiales');
+            document.getElementById('buscarCedulaInput').value = cita.cedula;
+            document.getElementById('hcNombre').value = cita.nombre || '';
+            document.getElementById('hcCedula').value = cita.cedula || '';
+            document.getElementById('hcEdad').value = cita.edad ? `${cita.edad} años` : '';
+            document.getElementById('hcTelefono').value = cita.telefono || '';
+            buscarHistorialPaciente(true);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+        let herramientaActual = 'caries_azul';
+        let datosOdontograma = {};
+        function seleccionarHerramientaOdonto(herramienta) {
+            herramientaActual = herramienta;
+            const estilos = {
+                'caries_azul': 'px-3 py-1.5 rounded-lg text-xs font-bold border-2 border-blue-600 bg-blue-600 text-white shadow-sm',
+                'ausente_rojo': 'px-3 py-1.5 rounded-lg text-xs font-bold border-2 border-red-600 bg-red-600 text-white shadow-sm',
+                'limpiar': 'px-3 py-1.5 rounded-lg text-xs font-bold border-2 border-slate-600 bg-slate-600 text-white shadow-sm'
+            };
+            const inactivos = {
+                'caries_azul': 'px-3 py-1.5 rounded-lg text-xs font-bold border-2 border-blue-600 bg-white text-blue-700 hover:bg-blue-50',
+                'ausente_rojo': 'px-3 py-1.5 rounded-lg text-xs font-bold border-2 border-red-600 bg-white text-red-700 hover:bg-red-50',
+                'limpiar': 'px-3 py-1.5 rounded-lg text-xs font-bold border-2 border-slate-400 bg-white text-slate-700 hover:bg-slate-100'
+            };
+            ['caries_azul', 'ausente_rojo', 'limpiar'].forEach(t => {
+                document.getElementById(`tool-${t}`).className = (t === herramienta) ? estilos[t] : inactivos[t];
+            });
+        }
+        function crearSVGPiece(numero, posicionNumero) {
+            if (!datosOdontograma[numero]) {
+                datosOdontograma[numero] = { ausente: false, caras: { vestibular: false, palatino: false, mesial: false, distal: false, oclusal: false } };
+            }
+            const estado = datosOdontograma[numero];
+            const claseAusente = estado.ausente ? 'pieza-ausente' : '';
+            const labelHTML = `<span class="text-[11px] font-bold text-slate-700 select-none">${numero}</span>`;
+            const svgHTML = `
+                <svg id="svg-pieza-${numero}" width="38" height="38" viewBox="0 0 40 40" class="${claseAusente}">
+                    <polygon points="0,0 40,0 30,10 10,10" class="cara-diente ${estado.caras.vestibular ? 'cara-azul' : ''}" onclick="clicCaraDiente('${numero}', 'vestibular', this)" title="Pieza ${numero} - Vestibular"/>
+                    <polygon points="10,30 30,30 40,40 0,40" class="cara-diente ${estado.caras.palatino ? 'cara-azul' : ''}" onclick="clicCaraDiente('${numero}', 'palatino', this)" title="Pieza ${numero} - Palatino/Lingual"/>
+                    <polygon points="0,0 10,10 10,30 0,40" class="cara-diente ${estado.caras.mesial ? 'cara-azul' : ''}" onclick="clicCaraDiente('${numero}', 'mesial', this)" title="Pieza ${numero} - Mesial"/>
+                    <polygon points="30,10 40,0 40,40 30,30" class="cara-diente ${estado.caras.distal ? 'cara-azul' : ''}" onclick="clicCaraDiente('${numero}', 'distal', this)" title="Pieza ${numero} - Distal"/>
+                    <rect x="10" y="10" width="20" height="20" class="cara-diente ${estado.caras.oclusal ? 'cara-azul' : ''}" onclick="clicCaraDiente('${numero}', 'oclusal', this)" title="Pieza ${numero} - Oclusal/Incisal"/>
+                    <line x1="4" y1="4" x2="36" y2="36" class="marca-x"/>
+                    <line x1="36" y1="4" x2="4" y2="36" class="marca-x"/>
+                </svg>
+            `;
+            const contenedor = document.createElement('div');
+            contenedor.className = "flex flex-col items-center gap-0.5";
+            contenedor.innerHTML = (posicionNumero === 'arriba') ? (labelHTML + svgHTML) : (svgHTML + labelHTML);
+            return contenedor;
+        }
+        function clicCaraDiente(numero, cara, elementoSVG) {
+            const svgPadre = document.getElementById(`svg-pieza-${numero}`);
+            const registro = datosOdontograma[numero];
+            if (herramientaActual === 'ausente_rojo') {
+                registro.ausente = !registro.ausente;
+                svgPadre.classList.toggle('pieza-ausente', registro.ausente);
+            } else if (herramientaActual === 'caries_azul') {
+                registro.ausente = false;
+                svgPadre.classList.remove('pieza-ausente');
+                registro.caras[cara] = !registro.caras[cara];
+                elementoSVG.classList.toggle('cara-azul', registro.caras[cara]);
+            } else if (herramientaActual === 'limpiar') {
+                registro.ausente = false;
+                registro.caras = { vestibular: false, palatino: false, mesial: false, distal: false, oclusal: false };
+                svgPadre.classList.remove('pieza-ausente');
+                svgPadre.querySelectorAll('.cara-diente').forEach(el => el.classList.remove('cara-azul'));
+            }
+        }
+        function inicializarOdontograma() {
+            const mapa = [
+                { id: 'odonto-c1', piezas: [18, 17, 16, 15, 14, 13, 12, 11], pos: 'arriba' },
+                { id: 'odonto-c2', piezas: [21, 22, 23, 24, 25, 26, 27, 28], pos: 'arriba' },
+                { id: 'odonto-c5', piezas: [55, 54, 53, 52, 51], pos: 'arriba' },
+                { id: 'odonto-c6', piezas: [61, 62, 63, 64, 65], pos: 'arriba' },
+                { id: 'odonto-c8', piezas: [85, 84, 83, 82, 81], pos: 'abajo' },
+                { id: 'odonto-c7', piezas: [71, 72, 73, 74, 75], pos: 'abajo' },
+                { id: 'odonto-c4', piezas: [48, 47, 46, 45, 44, 43, 42, 41], pos: 'abajo' },
+                { id: 'odonto-c3', piezas: [31, 32, 33, 34, 35, 36, 37, 38], pos: 'abajo' }
+            ];
+            mapa.forEach(grupo => {
+                const div = document.getElementById(grupo.id);
+                div.innerHTML = '';
+                grupo.piezas.forEach(num => div.appendChild(crearSVGPiece(num, grupo.pos)));
+            });
+        }
+        function obtenerResumenOdontograma() {
+            let resumen = [];
+            for (const [pieza, info] of Object.entries(datosOdontograma)) {
+                if (info.ausente) resumen.push(`Pieza ${pieza}: AUSENTE (Rojo)`);
+                else {
+                    const carasActivas = Object.entries(info.caras).filter(([_, act]) => act).map(([c]) => c);
+                    if (carasActivas.length > 0) resumen.push(`Pieza ${pieza}: Reparación/Caries Azul [${carasActivas.join(', ')}]`);
+                }
+            }
+            return resumen.length > 0 ? resumen.join(' | ') : 'Odontograma sin alteraciones marcadas';
+        }
+        const inputFecha = document.getElementById('fecha');
+        const selectHora = document.getElementById('hora');
+        const loadingHoras = document.getElementById('loadingHoras');
+        const avisoDiaLaboral = document.getElementById('avisoDiaLaboral');
+        const panelSlotsDisponibles = document.getElementById('panelSlotsDisponibles');
+        const gridBotonesHorasPaciente = document.getElementById('gridBotonesHorasPaciente');
+        const tituloSlotsFecha = document.getElementById('tituloSlotsFecha');
+        function poblarListaDesplegableFechasPaciente(diasHaciaAdelante = 60) {
+            if (!inputFecha) return;
+            const seleccionPrevia = inputFecha.value;
+            const cfgHorarios = obtenerConfigHorarios();
+            const citas = obtenerCitasLocales();
+            const hoy = new Date();
+            hoy.setHours(0, 0, 0, 0);
+
+            const opciones = ['<option value="">Selecciona una fecha disponible...</option>'];
+            let hayFechasDisponibles = false;
+
+            for (let i = 0; i <= diasHaciaAdelante; i++) {
+                const fObj = new Date(hoy);
+                fObj.setDate(hoy.getDate() + i);
+                const fISO = formatearFechaISO(fObj);
+                const diaSem = fObj.getDay();
+                const cfgDia = cfgHorarios.dias[diaSem];
+                const infoDia = DIAS_SEMANA_CONFIG.find(d => d.id === diaSem);
+
+                if (!cfgDia || !cfgDia.activo || !Array.isArray(cfgDia.horas) || cfgDia.horas.length === 0) {
+                    continue;
+                }
+
+                const citasEseDia = citas.filter(c => c.fecha === fISO).map(c => c.hora);
+                const horasLibres = cfgDia.horas.filter(h => !citasEseDia.includes(h)).length;
+                const fechaLegible = fObj.toLocaleDateString('es-VE', {
+                    day: '2-digit',
+                    month: 'short',
+                    year: 'numeric'
+                });
+                const nombreDia = infoDia ? infoDia.nombre : '';
+
+                if (horasLibres > 0) {
+                    hayFechasDisponibles = true;
+                    opciones.push(
+                        `<option value="${fISO}">${nombreDia}, ${fechaLegible} (${horasLibres} cupo${horasLibres === 1 ? '' : 's'} disponible${horasLibres === 1 ? '' : 's'})</option>`
+                    );
+                } else {
+                    opciones.push(
+                        `<option value="${fISO}" disabled>${nombreDia}, ${fechaLegible} (Agenda llena)</option>`
+                    );
+                }
+            }
+
+            if (!hayFechasDisponibles && opciones.length === 1) {
+                opciones.push('<option value="" disabled>No hay fechas laborables disponibles próximamente</option>');
+            }
+
+            inputFecha.innerHTML = opciones.join('');
+            if (seleccionPrevia && Array.from(inputFecha.options).some(opt => opt.value === seleccionPrevia && !opt.disabled)) {
+                inputFecha.value = seleccionPrevia;
+            }
+        }
+        poblarListaDesplegableFechasPaciente();
+        async function evaluarDisponibilidadFechaPaciente(fechaSeleccionada, sincronizarAntes = true) {
+            if (!fechaSeleccionada) return;
+            if (sincronizarAntes) {
+                loadingHoras.classList.remove('hidden');
+                await descargarCambiosEnTiempoReal(false);
+                loadingHoras.classList.add('hidden');
+            }
+            const diaSemana = obtenerDiaSemanaDesdeISO(fechaSeleccionada);
+            const infoDia = DIAS_SEMANA_CONFIG.find(d => d.id === diaSemana);
+            const cfgHorarios = obtenerConfigHorarios();
+            const configDia = cfgHorarios.dias[diaSemana];
+            if (!configDia || !configDia.activo || !configDia.horas || configDia.horas.length === 0) {
+                selectHora.innerHTML = `<option value="">Día no laborable (${infoDia ? infoDia.nombre : ''})</option>`;
+                selectHora.disabled = true;
+                panelSlotsDisponibles.classList.add('hidden');
+                avisoDiaLaboral.textContent = `⚠️ El especialista no labora los días ${infoDia ? infoDia.nombre : 'seleccionados'}. Por favor elige otra fecha.`;
+                avisoDiaLaboral.className = "text-xs mt-1.5 font-semibold text-red-600";
+                avisoDiaLaboral.classList.remove('hidden');
+                return;
+            }
+            avisoDiaLaboral.textContent = `✅ Día laborable (${infoDia.nombre}). Selecciona una hora disponible:`;
+            avisoDiaLaboral.className = "text-xs mt-1.5 font-semibold text-teal-700";
+            avisoDiaLaboral.classList.remove('hidden');
+            let horasOcupadas = obtenerCitasLocales().filter(c => c.fecha === fechaSeleccionada).map(c => c.hora);
+            try {
+                const response = await fetch(`${N8N_URL_DISPONIBILIDAD}?fecha=${fechaSeleccionada}`);
+                const data = await response.json();
+                if (Array.isArray(data.ocupadas)) horasOcupadas = Array.from(new Set([...horasOcupadas, ...data.ocupadas]));
+            } catch (error) {}
+            actualizarSelectHoras(configDia.horas, horasOcupadas, fechaSeleccionada);
+        }
+        inputFecha.addEventListener('change', (e) => {
+            evaluarDisponibilidadFechaPaciente(e.target.value, true);
+            renderizarCalendarioPaciente();
+        });
+        function seleccionarHoraDesdeBoton(horaStr) {
+            selectHora.value = horaStr;
+            document.querySelectorAll('.btn-slot-paciente').forEach(btn => {
+                if (btn.dataset.hora === horaStr) {
+                    btn.className = "btn-slot-paciente py-2 px-2 rounded-lg text-xs font-bold border-2 border-teal-700 bg-teal-600 text-white shadow-sm transition";
+                } else if (!btn.disabled) {
+                    btn.className = "btn-slot-paciente py-2 px-2 rounded-lg text-xs font-semibold border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 transition";
+                }
+            });
+        }
+        function actualizarSelectHoras(horasDelDia, horasOcupadas, fechaSeleccionada) {
+            const horaPrevia = selectHora.value;
+            selectHora.innerHTML = '<option value="">Selecciona una hora disponible...</option>';
+            gridBotonesHorasPaciente.innerHTML = '';
+            let disponiblesCount = 0;
+            horasDelDia.forEach(hora => {
+                const estaOcupada = horasOcupadas.includes(hora);
+                const option = document.createElement('option');
+                option.value = hora;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.dataset.hora = hora;
+                if (estaOcupada) {
+                    option.textContent = `${hora} - (Ocupada)`;
+                    option.disabled = true;
+                    btn.disabled = true;
+                    btn.textContent = `${hora} (Ocupada)`;
+                    btn.className = "btn-slot-paciente py-2 px-2 rounded-lg text-[11px] font-medium border border-rose-200 bg-rose-50 text-rose-400 line-through cursor-not-allowed";
+                } else {
+                    disponiblesCount++;
+                    option.textContent = `${hora} - (Disponible)`;
+                    btn.textContent = hora;
+                    btn.className = "btn-slot-paciente py-2 px-2 rounded-lg text-xs font-semibold border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 transition";
+                    btn.onclick = () => seleccionarHoraDesdeBoton(hora);
+                }
+                selectHora.appendChild(option);
+                gridBotonesHorasPaciente.appendChild(btn);
+            });
+            tituloSlotsFecha.textContent = `Fecha ${fechaSeleccionada}: ${disponiblesCount} hora(s) disponible(s)`;
+            panelSlotsDisponibles.classList.remove('hidden');
+            selectHora.disabled = disponiblesCount === 0;
+            if (horaPrevia && !horasOcupadas.includes(horaPrevia)) seleccionarHoraDesdeBoton(horaPrevia);
+        }
+        selectHora.addEventListener('change', (e) => { if (e.target.value) seleccionarHoraDesdeBoton(e.target.value); });
+        document.getElementById('citaForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!selectHora.value) return Swal.fire('Selecciona una hora', 'Por favor elige una hora disponible para tu cita.', 'warning');
+            await descargarCambiosEnTiempoReal(false);
+            const nuevaCita = {
+                id: 'cita-' + Date.now(),
+                nombre: document.getElementById('nombre').value.trim(),
+                cedula: document.getElementById('cedula').value.trim(),
+                edad: parseInt(document.getElementById('edad').value),
+                telefono: document.getElementById('telefono').value.trim(),
+                fecha: inputFecha.value,
+                hora: selectHora.value,
+                fechaRegistro: new Date().toISOString()
+            };
+            const lista = obtenerCitasLocales();
+            if (lista.some(c => c.fecha === nuevaCita.fecha && c.hora === nuevaCita.hora)) {
+                evaluarDisponibilidadFechaPaciente(nuevaCita.fecha, false);
+                return Swal.fire('Horario ocupado', 'Esa hora acaba de ser reservada en otro dispositivo. Selecciona otra hora disponible.', 'error');
+            }
+            lista.push(nuevaCita);
+            guardarCitasLocales(lista);
+            renderizarCalendarioPaciente();
+            await publicarCambiosEnTiempoReal();
+            try {
+                await fetch(N8N_URL_AGENDAR, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(nuevaCita) });
+            } catch (error) {}
+            Swal.fire('¡Cita Agendada en Tiempo Real!', `Te esperamos el ${nuevaCita.fecha} a las ${nuevaCita.hora}. El calendario se ha actualizado automáticamente.`, 'success');
+            document.getElementById('citaForm').reset();
+            poblarListaDesplegableFechasPaciente();
+            selectHora.innerHTML = '<option value="">Selecciona primero una fecha...</option>';
+            selectHora.disabled = true;
+            panelSlotsDisponibles.classList.add('hidden');
+            avisoDiaLaboral.classList.add('hidden');
+            renderizarCalendarioPaciente();
+        });
+        function obtenerAdminsLocales() {
+            return JSON.parse(localStorage.getItem('admins_odonto')) || [{ usuario: "admin", password: "1234", rol: "Odontólogo Administrador" }];
+        }
+        function verificarAccesoMedico() {
+            Swal.fire({
+                title: 'Acceso Odontólogo / Admin',
+                html: `<input type="text" id="adminUser" class="swal2-input" placeholder="Usuario (Ej: admin)"><input type="password" id="adminPass" class="swal2-input" placeholder="Contraseña (Ej: 1234)">`,
+                confirmButtonColor: '#0d9488',
+                confirmButtonText: 'Ingresar',
+                preConfirm: () => {
+                    const usuario = document.getElementById('adminUser').value.trim();
+                    const password = document.getElementById('adminPass').value.trim();
+                    if (!usuario || !password) Swal.showValidationMessage('Ingrese usuario y contraseña');
+                    return { usuario, password };
+                }
+            }).then(async (result) => {
+                if (!result.isConfirmed) return;
+                const { usuario, password } = result.value;
+                try {
+                    const response = await fetch(N8N_URL_LOGIN, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario, password }) });
+                    const data = await response.json();
+                    if (data.acceso === true) return cambiarVista('medico');
+                } catch (e) {}
+                const valido = obtenerAdminsLocales().find(a => a.usuario === usuario && a.password === password);
+                if (valido) cambiarVista('medico');
+                else Swal.fire('Error', 'Credenciales incorrectas (Prueba con admin / 1234)', 'error');
+            });
+        }
+        document.getElementById('formNuevoAdmin').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const usuario = document.getElementById('nuevoAdminUser').value.trim();
+            const password = document.getElementById('nuevoAdminPass').value.trim();
+            const rol = document.getElementById('nuevoAdminRol').value.trim() || "Odontólogo";
+            const admins = obtenerAdminsLocales();
+            admins.push({ usuario, password, rol });
+            localStorage.setItem('admins_odonto', JSON.stringify(admins));
+            renderizarListaAdmins();
+            try { await fetch(N8N_URL_CREAR_ADMIN, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario, password, rol }) }); } catch (e) {}
+            document.getElementById('formNuevoAdmin').reset();
+            Swal.fire('Usuario Creado', `Acceso habilitado para ${usuario}`, 'success');
+        });
+        function renderizarListaAdmins() {
+            const lista = document.getElementById('listaAdminsLocales');
+            lista.innerHTML = '';
+            obtenerAdminsLocales().forEach((a, i) => {
+                lista.innerHTML += `<li class="p-3 bg-slate-50 border rounded-lg flex justify-between items-center">
+                    <div><b>${a.usuario}</b> <span class="text-xs text-slate-500">(${a.rol})</span></div>
+                    ${i > 0 ? `<button type="button" onclick="eliminarAdmin(${i})" class="text-red-500 text-xs font-bold">Eliminar</button>` : '<span class="text-xs text-slate-400">Principal</span>'}
+                </li>`;
+            });
+        }
+        function eliminarAdmin(index) {
+            let admins = obtenerAdminsLocales();
+            admins.splice(index, 1);
+            localStorage.setItem('admins_odonto', JSON.stringify(admins));
+            renderizarListaAdmins();
+        }
+        function cambiarVista(vista) {
+            aplicarMarcaEnInterfaz();
+            if (vista === 'paciente') {
+                document.getElementById('vista-paciente').classList.remove('hidden');
+                document.getElementById('vista-medico').classList.add('hidden');
+                poblarListaDesplegableFechasPaciente();
+                renderizarCalendarioPaciente();
+            } else {
+                document.getElementById('vista-paciente').classList.add('hidden');
+                document.getElementById('vista-medico').classList.remove('hidden');
+                estadoTemporalHorarios = obtenerConfigHorarios();
+                renderizarConfiguracionHorarios();
+                cargarCitasAdmin();
+                cargarPatronesSelect();
+                renderizarListaAdmins();
+                inicializarOdontograma();
+                renderizarArchivosAdjuntos();
+            }
+        }
+        function cambiarPestanaMedico(pestana) {
+            ['agenda', 'horarios', 'historiales', 'personalizacion', 'plantillas', 'vademecum', 'usuarios'].forEach(p => {
+                document.getElementById(`seccion-${p}`).classList.add('hidden');
+                document.getElementById(`tab-${p}`).className = "px-4 py-2 bg-slate-200 text-slate-700 rounded-lg font-medium text-sm";
+            });
+            document.getElementById(`seccion-${pestana}`).classList.remove('hidden');
+            document.getElementById(`tab-${pestana}`).className = "px-4 py-2 bg-teal-600 text-white rounded-lg font-medium text-sm";
+            if (pestana === 'historiales') { inicializarOdontograma(); renderizarArchivosAdjuntos(); }
+            else if (pestana === 'horarios') { estadoTemporalHorarios = obtenerConfigHorarios(); renderizarConfiguracionHorarios(); }
+        }
+        function obtenerPatrones() {
+            return JSON.parse(localStorage.getItem('patrones_odonto')) || [
+                { nombre: "Gingivitis Asociada a Placa Bacteriana", motivo: "Tartrectomía ultrasónica, profilaxis con pasta abrasiva y enseñanza de técnica de cepillado.", tratamiento: "Enjuague con Clorhexidina 0.12% c/12 hrs por 7 días. Cepillo de cerdas suaves." },
+                { nombre: "Caries Dentinaria Profunda", motivo: "Anestesia infiltrativa Lidocaína 2%, aislamiento absoluto, remoción de caries, base cavitaria y resina compuesta fotocurada.", tratamiento: "Ibuprofeno 400mg c/8 hrs por 2 días en caso de sensibilidad postoperatoria." },
+                { nombre: "Exodoncia Simple", motivo: "Asepsia y antisepsia, anestesia troncular/infiltrativa, sindesmotomía, luxación, avulsión de pieza dental y hemostasia con gasa.", tratamiento: "Amoxicilina 500mg c/8 hrs por 7 días + Ketoprofeno 100mg c/12 hrs por 3 días. Dieta blanda y fría 24h." }
+            ];
+        }
+        function cargarPatronesSelect() {
+            const select = document.getElementById('selectPatron');
+            const lista = document.getElementById('listaPatronesGuardados');
+            const patrones = obtenerPatrones();
+            select.innerHTML = '<option value="">⚡ Autocompletar con Patrón Clínico...</option>';
+            lista.innerHTML = '';
+            patrones.forEach((p, index) => {
+                select.innerHTML += `<option value="${index}">${p.nombre}</option>`;
+                lista.innerHTML += `<li class="p-3 bg-slate-50 border rounded-lg flex justify-between items-center">
+                    <div><b>${p.nombre}</b>: <span class="text-slate-600">${p.motivo}</span></div>
+                    <button type="button" onclick="eliminarPatron(${index})" class="text-red-500 text-xs font-bold">Eliminar</button>
+                </li>`;
+            });
+        }
+        async function agregarPatron() {
+            const nombre = document.getElementById('patronNombre').value;
+            const motivo = document.getElementById('patronMotivo').value;
+            const tratamiento = document.getElementById('patronTratamiento').value;
+            if (!nombre || !motivo) return Swal.fire('Atención', 'Diagnóstico y evolución son obligatorios', 'warning');
+            const patrones = obtenerPatrones();
+            patrones.push({ nombre, motivo, tratamiento });
+            localStorage.setItem('patrones_odonto', JSON.stringify(patrones));
+            document.getElementById('patronNombre').value = '';
+            document.getElementById('patronMotivo').value = '';
+            document.getElementById('patronTratamiento').value = '';
+            cargarPatronesSelect();
+            await publicarCambiosEnTiempoReal();
+            Swal.fire('Guardado', 'Patrón clínico agregado', 'success');
+        }
+        async function eliminarPatron(index) {
+            let patrones = obtenerPatrones();
+            patrones.splice(index, 1);
+            localStorage.setItem('patrones_odonto', JSON.stringify(patrones));
+            cargarPatronesSelect();
+            await publicarCambiosEnTiempoReal();
+        }
+        function aplicarPatron() {
+            const index = document.getElementById('selectPatron').value;
+            if (index === "") return;
+            const p = obtenerPatrones()[index];
+            document.getElementById('hcDiagnostico').value = p.nombre;
+            document.getElementById('hcEvolucionHoy').value = p.motivo;
+            document.getElementById('hcRecipe').value = p.tratamiento;
+        }
+        function cargarExpedienteEnFormulario(exp) {
+            document.getElementById('hcNombre').value = exp.nombre || '';
+            document.getElementById('hcCedula').value = exp.cedula || '';
+            document.getElementById('hcEdad').value = exp.edad || '';
+            document.getElementById('hcTelefono').value = exp.telefono || '';
+            document.getElementById('hcDireccion').value = exp.direccion || '';
+            document.getElementById('hcSeguro').value = exp.seguro || '';
+            document.getElementById('hcMotivo').value = exp.motivo || '';
+            document.getElementById('hcAlergias').value = exp.alergias || '';
+            document.getElementById('hcAntecedentesMedicos').value = exp.antecedentesMedicos || '';
+            document.getElementById('hcHabitos').value = exp.habitos || '';
+            document.getElementById('hcExtraoral').value = exp.extraoral || '';
+            document.getElementById('hcIntraoral').value = exp.intraoral || '';
+            document.getElementById('hcHallazgosOdontograma').value = exp.hallazgosOdontograma || '';
+            document.getElementById('hcDiagnostico').value = exp.diagnostico || '';
+            document.getElementById('hcPlanTratamiento').value = exp.planTratamiento || '';
+            document.getElementById('hcEvolucionHoy').value = exp.evolucionHoy || '';
+            document.getElementById('hcRecipe').value = exp.recipe || '';
+            document.getElementById('hcDiasReposo').value = exp.diasReposo || '';
+            document.getElementById('hcObservacionesDoc').value = exp.observacionesDoc || '';
+            try { datosOdontograma = exp.odontogramaJSON ? JSON.parse(exp.odontogramaJSON) : {}; } catch (e) { datosOdontograma = {}; }
+            inicializarOdontograma();
+            archivosAdjuntosActuales = Array.isArray(exp.archivosAdjuntos) ? [...exp.archivosAdjuntos] : [];
+            renderizarArchivosAdjuntos();
+            const timeline = document.getElementById('timelineConsultas');
+            const consultas = Array.isArray(exp.consultas) ? exp.consultas : [];
+            if (consultas.length > 0) {
+                timeline.innerHTML = consultas.map(item => `
+                    <div class="p-4 bg-white border border-l-4 border-l-teal-600 rounded-xl shadow-sm space-y-1.5 text-sm">
+                        <div class="flex justify-between text-xs text-slate-500 font-semibold">
+                            <span>📅 Consulta: ${item.fechaTexto || ''} — Paciente: ${exp.nombre} (${exp.cedula})</span>
+                            <span class="bg-teal-100 text-teal-800 px-2 py-0.5 rounded">Registrada</span>
+                        </div>
+                        <p><b>Motivo:</b> ${item.motivo || '-'}</p>
+                        <p><b>Odontograma:</b> ${item.odontogramaResumen || '-'}</p>
+                        <p><b>Diagnóstico:</b> ${item.diagnostico || '-'}</p>
+                        <p><b>Evolución:</b> ${item.evolucionHoy || '-'}</p>
+                    </div>
+                `).join('');
+            } else {
+                timeline.innerHTML = `<p class="text-xs text-slate-400 italic">Sin consultas anteriores registradas para esta cédula.</p>`;
+            }
+        }
+        async function buscarHistorialPaciente(desdeAtender = false) {
+            const cedula = document.getElementById('buscarCedulaInput').value.trim();
+            if (!cedula) return Swal.fire('Error', 'Ingrese un número de cédula para buscar', 'warning');
+            await descargarCambiosEnTiempoReal(false);
+            const clave = normalizarCedula(cedula);
+            const db = obtenerBaseHistorias();
+            let expediente = db[clave] || null;
+            if (!expediente) {
+                const driveExp = await consultarGoogleDrivePorCedula(cedula);
+                if (driveExp) {
+                    expediente = driveExp;
+                    db[clave] = expediente;
+                    guardarBaseHistorias(db);
+                    document.getElementById('estadoDrivePaciente').textContent = 'Cargado desde Google Drive';
+                }
+            } else {
+                document.getElementById('estadoDrivePaciente').textContent = 'Encontrado en historial por cédula';
+            }
+            if (expediente) {
+                cargarExpedienteEnFormulario(expediente);
+                if (desdeAtender) {
+                    const cita = obtenerCitasLocales().find(c => normalizarCedula(c.cedula) === clave);
+                    if (cita) {
+                        document.getElementById('hcNombre').value = cita.nombre || expediente.nombre;
+                        document.getElementById('hcEdad').value = cita.edad ? `${cita.edad} años` : expediente.edad;
+                        document.getElementById('hcTelefono').value = cita.telefono || expediente.telefono;
+                    }
+                }
+            } else {
+                document.getElementById('hcCedula').value = cedula;
+                if (!desdeAtender) {
+                    const citaEncontrada = obtenerCitasLocales().find(c => normalizarCedula(c.cedula) === clave);
+                    if (citaEncontrada) {
+                        document.getElementById('hcNombre').value = citaEncontrada.nombre;
+                        document.getElementById('hcEdad').value = citaEncontrada.edad ? `${citaEncontrada.edad} años` : '';
+                        document.getElementById('hcTelefono').value = citaEncontrada.telefono;
+                    }
+                }
+                datosOdontograma = {};
+                inicializarOdontograma();
+                archivosAdjuntosActuales = [];
+                renderizarArchivosAdjuntos();
+                document.getElementById('timelineConsultas').innerHTML = `<p class="text-xs text-slate-500 italic">Nuevo expediente para cédula ${cedula}. Completa los datos y guarda para crear su historia.</p>`;
+            }
+        }
+        function construirObjetoExpedienteDesdeFormulario() {
+            return {
+                fechaConsulta: new Date().toISOString(),
+                cedula: document.getElementById('hcCedula').value.trim(),
+                nombre: document.getElementById('hcNombre').value.trim(),
+                edad: document.getElementById('hcEdad').value.trim(),
+                telefono: document.getElementById('hcTelefono').value.trim(),
+                direccion: document.getElementById('hcDireccion').value.trim(),
+                seguro: document.getElementById('hcSeguro').value.trim(),
+                motivo: document.getElementById('hcMotivo').value.trim(),
+                alergias: document.getElementById('hcAlergias').value.trim(),
+                antecedentesMedicos: document.getElementById('hcAntecedentesMedicos').value.trim(),
+                habitos: document.getElementById('hcHabitos').value.trim(),
+                extraoral: document.getElementById('hcExtraoral').value.trim(),
+                intraoral: document.getElementById('hcIntraoral').value.trim(),
+                odontogramaResumen: obtenerResumenOdontograma(),
+                odontogramaJSON: JSON.stringify(datosOdontograma),
+                hallazgosOdontograma: document.getElementById('hcHallazgosOdontograma').value.trim(),
+                diagnostico: document.getElementById('hcDiagnostico').value.trim(),
+                planTratamiento: document.getElementById('hcPlanTratamiento').value.trim(),
+                evolucionHoy: document.getElementById('hcEvolucionHoy').value.trim(),
+                recipe: document.getElementById('hcRecipe').value.trim(),
+                diasReposo: document.getElementById('hcDiasReposo').value.trim(),
+                observacionesDoc: document.getElementById('hcObservacionesDoc').value.trim(),
+                archivosAdjuntos: [...archivosAdjuntosActuales]
+            };
+        }
+        async function guardarEvolucionMedica() {
+            const datos = construirObjetoExpedienteDesdeFormulario();
+            if (!datos.nombre || !datos.cedula || !datos.motivo || !datos.diagnostico) {
+                return Swal.fire('Campos requeridos', 'Debe completar Nombre, Cédula, Motivo de Consulta y Diagnóstico.', 'warning');
+            }
+            const clave = normalizarCedula(datos.cedula);
+            const db = obtenerBaseHistorias();
+            const previo = db[clave] || { consultas: [] };
+            const consultasPrevias = Array.isArray(previo.consultas) ? previo.consultas : [];
+            const nuevaConsultaEntrada = {
+                fechaTexto: new Date().toLocaleDateString('es-VE'),
+                motivo: datos.motivo,
+                odontogramaResumen: datos.odontogramaResumen,
+                diagnostico: datos.diagnostico,
+                evolucionHoy: datos.evolucionHoy
+            };
+            const expedienteActualizado = { ...datos, consultas: [nuevaConsultaEntrada, ...consultasPrevias] };
+            db[clave] = expedienteActualizado;
+            guardarBaseHistorias(db);
+            cargarExpedienteEnFormulario(expedienteActualizado);
+            await respaldarEnGoogleDrive(expedienteActualizado);
+            await publicarCambiosEnTiempoReal();
+            Swal.fire({ icon: 'success', title: 'Ficha Odontológica Guardada', text: `Expediente guardado por cédula (${datos.cedula}) y sincronizado en tiempo real.`, confirmButtonColor: '#0d9488' });
+        }
+        function generarDocumentoClinico(tipo) {
+            const cfg = obtenerConfigEspecialista();
+            const exp = construirObjetoExpedienteDesdeFormulario();
+            const fechaHoy = new Date().toLocaleDateString('es-VE');
+            if (!exp.nombre && !exp.cedula) return Swal.fire('Datos del paciente', 'Ingresa al menos el nombre y la cédula del paciente para emitir el documento.', 'warning');
+            const titulos = {
+                informe: "INFORME MÉDICO / ODONTOLÓGICO",
+                evaluacion: "EVALUACIÓN CLÍNICA ODONTOLÓGICA",
+                reposo: "CONSTANCIA DE REPOSO MÉDICO / ODONTOLÓGICO",
+                recipe: "RÉCIPE MÉDICO / PRESCRIPCIÓN FARMACOLÓGICA"
+            };
+            let cuerpoHTML = "";
+            if (tipo === 'informe') {
+                cuerpoHTML = `
+                    <p class="mb-2"><b>Motivo de Consulta:</b> ${exp.motivo || 'No especificado'}</p>
+                    <p class="mb-2"><b>Anamnesis / Alergias:</b> ${exp.alergias || 'Sin alergias reportadas'} — ${exp.antecedentesMedicos || ''}</p>
+                    <p class="mb-2"><b>Examen Clínico y Odontograma:</b> ${exp.intraoral || ''} ${exp.odontogramaResumen ? ' | ' + exp.odontogramaResumen : ''}</p>
+                    <p class="mb-2"><b>Diagnóstico:</b> ${exp.diagnostico || 'En evaluación'}</p>
+                    <p class="mb-2"><b>Procedimiento y Plan de Tratamiento:</b> ${exp.evolucionHoy || ''} ${exp.planTratamiento || ''}</p>
+                    ${exp.observacionesDoc ? `<p class="mb-2"><b>Observaciones:</b> ${exp.observacionesDoc}</p>` : ''}
+                `;
+            } else if (tipo === 'evaluacion') {
+                cuerpoHTML = `
+                    <p class="mb-2"><b>Hallazgos Extraorales e Intraorales:</b> Extraoral: ${exp.extraoral || 'Normal'}. Intraoral: ${exp.intraoral || 'Normal'}.</p>
+                    <p class="mb-2"><b>Odontograma (FDI):</b> ${exp.odontogramaResumen}</p>
+                    <p class="mb-2"><b>Hallazgos Radiográficos / Complementarios:</b> ${exp.hallazgosOdontograma || 'Sin observaciones adicionales'}</p>
+                    <p class="mb-2"><b>Impresión / Diagnóstico Clínico:</b> ${exp.diagnostico || 'Pendiente'}</p>
+                    <p class="mb-2"><b>Plan de Tratamiento Sugerido:</b> ${exp.planTratamiento || 'A definir según evolución'}</p>
+                `;
+            } else if (tipo === 'reposo') {
+                cuerpoHTML = `
+                    <p class="mb-3 leading-relaxed">Quien suscribe, <b>${cfg.nombreEspecialista}</b> (${cfg.especialidad}, ${cfg.registroMPPS}), hace constar que el(la) paciente <b>${exp.nombre || 'Paciente'}</b>, titular de la cédula de identidad <b>${exp.cedula || 'N/A'}</b>, fue evaluado(a) en consulta odontológica en fecha <b>${fechaHoy}</b>, presentando diagnóstico de <b>${exp.diagnostico || 'atención odontológica'}</b>, por lo que se indica <b>REPOSO</b> por un lapso de: <b>${exp.diasReposo || '24 a 48 horas'}</b>.</p>
+                    ${exp.observacionesDoc ? `<p class="mb-2"><b>Indicaciones:</b> ${exp.observacionesDoc}</p>` : ''}
+                `;
+            } else if (tipo === 'recipe') {
+                cuerpoHTML = `
+                    <p class="mb-2"><b>Diagnóstico:</b> ${exp.diagnostico || 'Tratamiento odontológico'}</p>
+                    <p class="mb-2"><b>Alergias conocidas:</b> ${exp.alergias || 'No referidas'}</p>
+                    <div class="my-4 p-4 border border-slate-300 rounded-lg bg-slate-50 whitespace-pre-line text-sm">
+                        <b>Prescripción e Indicaciones:</b><br>${exp.recipe || 'Sin prescripción registrada'}
+                    </div>
+                `;
+            }
+            const area = document.getElementById('areaDocumentoImprimible');
+            area.innerHTML = `
+                <div class="flex justify-between items-start border-b-2 border-teal-700 pb-4 mb-5 gap-4">
+                    <div class="flex items-center gap-3">
+                        ${cfg.logoBase64 ? `<img src="${cfg.logoBase64}" alt="Logo" class="h-16 w-16 object-contain border rounded p-1">` : ''}
+                        <div>
+                            <h2 class="text-lg font-extrabold text-teal-900 uppercase">${cfg.nombreClinica || 'Consultorio Odontológico'}</h2>
+                            <p class="text-xs font-bold text-slate-800">${cfg.nombreEspecialista || ''} — ${cfg.especialidad || ''}</p>
+                            <p class="text-xs text-slate-600">${cfg.registroMPPS || ''}</p>
+                            <p class="text-[11px] text-slate-500">${cfg.direccionClinica || ''} ${cfg.telefonoClinica ? '• Tel: ' + cfg.telefonoClinica : ''}</p>
+                        </div>
+                    </div>
+                    <div class="text-right text-xs text-slate-600"><p class="font-bold text-slate-800">Fecha: ${fechaHoy}</p></div>
+                </div>
+                <h3 class="text-center text-base font-extrabold tracking-wide text-slate-900 uppercase mb-4">${titulos[tipo]}</h3>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-slate-50 border rounded-lg p-3 mb-4 text-xs">
+                    <div><b>Paciente:</b> ${exp.nombre || '-'}</div>
+                    <div><b>Cédula:</b> ${exp.cedula || '-'}</div>
+                    <div><b>Edad:</b> ${exp.edad || '-'}</div>
+                </div>
+                <div class="text-sm text-slate-800 space-y-2 min-h-[140px]">${cuerpoHTML}</div>
+                <div class="mt-10 pt-4 flex flex-col items-center justify-center text-center">
+                    ${cfg.firmaBase64 ? `<img src="${cfg.firmaBase64}" alt="Firma Digital" class="h-16 object-contain mb-1">` : '<div class="h-12"></div>'}
+                    <div class="w-64 border-t border-slate-700 pt-1 text-xs">
+                        <p class="font-bold text-slate-900">${cfg.nombreEspecialista || 'Especialista'}</p>
+                        <p class="text-slate-600">${cfg.especialidad || ''} ${cfg.registroMPPS ? '• ' + cfg.registroMPPS : ''}</p>
+                    </div>
+                </div>
+            `;
+            document.getElementById('contenedorDocumentoGenerado').classList.remove('hidden');
+            area.scrollIntoView({ behavior: 'smooth' });
+        }
+        /* ================= TRANSCRIPCIÓN DE EVALUACIÓN MÉDICA COMPLETA A CAMPOS ================= */
+        let reconocimientoVozEvaluacion = null;
+        let grabandoVozEvaluacion = false;
+
+        function limpiarRedaccionLibreEvaluacion() {
+            const area = document.getElementById('hcRedaccionLibreCompleta');
+            if (area) area.value = '';
+            const estado = document.getElementById('resumenTranscripcionCampos');
+            if (estado) estado.textContent = 'Redacción libre limpiada. Escribe o dicta la evaluación médica.';
+        }
+
+        function alternarDictadoVozEvaluacion() {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRecognition) {
+                Swal.fire('Dictado no disponible en este navegador', 'Puedes escribir o pegar la redacción completa de la evaluación médica y pulsar "Transcribir a los Campos".', 'info');
+                return;
+            }
+
+            if (grabandoVozEvaluacion && reconocimientoVozEvaluacion) {
+                reconocimientoVozEvaluacion.stop();
+                return;
+            }
+
+            reconocimientoVozEvaluacion = new SpeechRecognition();
+            reconocimientoVozEvaluacion.lang = 'es-VE';
+            reconocimientoVozEvaluacion.continuous = true;
+            reconocimientoVozEvaluacion.interimResults = true;
+
+            const textarea = document.getElementById('hcRedaccionLibreCompleta');
+            const textoBase = textarea.value.trim();
+            let textoFinalSesion = '';
+
+            reconocimientoVozEvaluacion.onstart = () => {
+                grabandoVozEvaluacion = true;
+                document.getElementById('dotGrabacionVoz').classList.remove('hidden');
+                document.getElementById('textoBtnDictadoVoz').textContent = '⏹ Detener Dictado';
+                document.getElementById('btnDictadoVozEvaluacion').className = 'px-3 py-1.5 rounded-lg text-xs font-bold border border-rose-500 bg-rose-600 text-white transition flex items-center gap-1.5 shadow-sm';
+            };
+
+            reconocimientoVozEvaluacion.onresult = (event) => {
+                let interino = '';
+                for (let i = event.resultIndex; i < event.results.length; i++) {
+                    const transcript = event.results[i][0].transcript;
+                    if (event.results[i].isFinal) {
+                        textoFinalSesion += (textoFinalSesion ? ' ' : '') + transcript.trim();
+                    } else {
+                        interino += transcript;
+                    }
+                }
+                const combinado = [textoBase, textoFinalSesion, interino.trim()].filter(Boolean).join('\n');
+                textarea.value = combinado;
+            };
+
+            reconocimientoVozEvaluacion.onerror = () => {
+                grabandoVozEvaluacion = false;
+                document.getElementById('dotGrabacionVoz').classList.add('hidden');
+                document.getElementById('textoBtnDictadoVoz').textContent = '🎤 Dictar por Voz';
+                document.getElementById('btnDictadoVozEvaluacion').className = 'px-3 py-1.5 rounded-lg text-xs font-bold border border-indigo-300 bg-white text-indigo-800 hover:bg-indigo-100 transition flex items-center gap-1.5 shadow-2xs';
+            };
+
+            reconocimientoVozEvaluacion.onend = () => {
+                grabandoVozEvaluacion = false;
+                document.getElementById('dotGrabacionVoz').classList.add('hidden');
+                document.getElementById('textoBtnDictadoVoz').textContent = '🎤 Dictar por Voz';
+                document.getElementById('btnDictadoVozEvaluacion').className = 'px-3 py-1.5 rounded-lg text-xs font-bold border border-indigo-300 bg-white text-indigo-800 hover:bg-indigo-100 transition flex items-center gap-1.5 shadow-2xs';
+                if (textarea.value.trim()) {
+                    transcribirEvaluacionCompletaACampos(false);
+                }
+            };
+
+            reconocimientoVozEvaluacion.start();
+        }
+
+        function mapearEtiquetaACampoHC(etiquetaRaw) {
+            const t = (etiquetaRaw || '')
+                .toLowerCase()
+                .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+                .trim();
+
+            if (/^(nombre|paciente|nombre completo)/.test(t)) return 'hcNombre';
+            if (/^(cedula|ci|identificacion|id)/.test(t)) return 'hcCedula';
+            if (/^(edad)/.test(t)) return 'hcEdad';
+            if (/^(telefono|whatsapp|celular|contacto)/.test(t)) return 'hcTelefono';
+            if (/^(direccion|domicilio|habitacion)/.test(t)) return 'hcDireccion';
+            if (/^(seguro|convenio|empresa|poliza)/.test(t)) return 'hcSeguro';
+            if (/^(motivo|motivo de consulta|consulta|queja|sintoma)/.test(t)) return 'hcMotivo';
+            if (/^(alergia|alergias|alergico)/.test(t)) return 'hcAlergias';
+            if (/^(antecedentes medicos|antecedentes|enfermedades|patologias|medicacion|medicos|sistemicos)/.test(t)) return 'hcAntecedentesMedicos';
+            if (/^(habitos|habito|higiene|cepillado|bruxismo|tabaco)/.test(t)) return 'hcHabitos';
+            if (/^(extraoral|examen extraoral|atm|ganglios|facial)/.test(t)) return 'hcExtraoral';
+            if (/^(intraoral|examen intraoral|mucosas|encias|periodonto|oclusion)/.test(t)) return 'hcIntraoral';
+            if (/^(odontograma|hallazgos odontograma|piezas|dientes|radiografia|hallazgos)/.test(t)) return 'hcHallazgosOdontograma';
+            if (/^(diagnostico|impresion diagnostica|dx|presuncion)/.test(t)) return 'hcDiagnostico';
+            if (/^(plan|plan de tratamiento|tratamiento propuesto|presupuesto)/.test(t)) return 'hcPlanTratamiento';
+            if (/^(evolucion|procedimiento|procedimiento realizado|tratamiento realizado|conducta)/.test(t)) return 'hcEvolucionHoy';
+            if (/^(recipe|prescripcion|medicamentos|indicaciones farmacologicas|farmacos)/.test(t)) return 'hcRecipe';
+            if (/^(reposo|dias de reposo|incapacidad)/.test(t)) return 'hcDiasReposo';
+            if (/^(observaciones|observacion|recomendaciones|control)/.test(t)) return 'hcObservacionesDoc';
+            return null;
+        }
+
+        function aplicarMarcasVisualesOdontogramaDesdeTexto(texto) {
+            if (!texto) return;
+            const limpio = texto.toLowerCase();
+            // Detectar piezas mencionadas (FDI 11-85)
+            const mencionesPiezas = Array.from(limpio.matchAll(/\b([1-8][1-8])\b/g)).map(m => m[1]);
+            if (mencionesPiezas.length === 0) return;
+
+            const esAusente = /(ausente|ausencia|exodoncia|extraida|extraido|falta pieza|sin pieza)/i.test(limpio);
+            const esReparacionOCaries = /(caries|resina|restauracion|obturacion|reparacion|fractura|endodoncia|corona)/i.test(limpio);
+
+            mencionesPiezas.forEach(pieza => {
+                if (!datosOdontograma[pieza]) {
+                    datosOdontograma[pieza] = {
+                        ausente: false,
+                        caras: { vestibular: false, palatino: false, mesial: false, distal: false, oclusal: false }
+                    };
+                }
+                if (esAusente) {
+                    datosOdontograma[pieza].ausente = true;
+                    datosOdontograma[pieza].caras = { vestibular: false, palatino: false, mesial: false, distal: false, oclusal: false };
+                } else if (esReparacionOCaries) {
+                    datosOdontograma[pieza].ausente = false;
+                    let algunaCara = false;
+                    ['vestibular', 'palatino', 'lingual', 'mesial', 'distal', 'oclusal', 'incisal'].forEach(c => {
+                        if (limpio.includes(c)) {
+                            const canon = c === 'lingual' ? 'palatino' : (c === 'incisal' ? 'oclusal' : c);
+                            datosOdontograma[pieza].caras[canon] = true;
+                            algunaCara = true;
+                        }
+                    });
+                    if (!algunaCara) {
+                        datosOdontograma[pieza].caras.oclusal = true;
+                    }
+                }
+            });
+            inicializarOdontograma();
+        }
+
+        function transcribirEvaluacionCompletaACampos(mostrarAlerta = true) {
+            const raw = (document.getElementById('hcRedaccionLibreCompleta')?.value || '').trim();
+            if (!raw) {
+                if (mostrarAlerta) {
+                    Swal.fire('Texto vacío', 'Redacta o dicta primero la evaluación médica completa para transcribirla a los campos.', 'warning');
+                }
+                return;
+            }
+
+            const sobrescribir = document.getElementById('chkSobrescribirAlTranscribir')?.checked !== false;
+            const recolectado = {};
+            const sinEtiqueta = [];
+
+            // Dividir por saltos de línea o frases etiquetadas como "Campo: valor"
+            const lineas = raw
+                .split(/\r?\n+/)
+                .map(l => l.trim())
+                .filter(Boolean);
+
+            lineas.forEach(linea => {
+                // Buscar patrones del tipo "Motivo de consulta: ..." o "Diagnóstico - ..."
+                const matchEtiqueta = linea.match(/^([A-Za-zÁÉÍÓÚáéíóúÑñ0-9\s\/\-]{2,38}?)\s*[:\-]\s*(.+)$/);
+                if (matchEtiqueta) {
+                    const campoId = mapearEtiquetaACampoHC(matchEtiqueta[1]);
+                    const valor = matchEtiqueta[2].trim();
+                    if (campoId && valor) {
+                        recolectado[campoId] = recolectado[campoId]
+                            ? `${recolectado[campoId]}\n${valor}`
+                            : valor;
+                        return;
+                    }
+                }
+                sinEtiqueta.push(linea);
+            });
+
+            // Si hay párrafos sin etiqueta explícita, inferir por palabras clave o asignar a evolución/motivo
+            if (sinEtiqueta.length > 0) {
+                sinEtiqueta.forEach(bloque => {
+                    const bLower = bloque.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                    if (!recolectado.hcMotivo && /(motivo|dolor|molestia|acude|consulta|refiere dolor|sangrado|inflamacion)/.test(bLower)) {
+                        recolectado.hcMotivo = bloque;
+                    } else if (!recolectado.hcAlergias && /(alergi|penicilina|lidocaina|aines|ibuprofeno|amoxicilina|latex)/.test(bLower)) {
+                        recolectado.hcAlergias = bloque;
+                    } else if (!recolectado.hcDiagnostico && /(diagnostico|pulpitis|gingivitis|periodontitis|caries|absceso|infeccion)/.test(bLower)) {
+                        recolectado.hcDiagnostico = bloque;
+                    } else if (!recolectado.hcRecipe && /(mg|ml|tableta|tab|capsula|cada \d+ horas|c\/\d+h|enjuague|clorhexidina|ibuprofeno|acetaminofen)/.test(bLower)) {
+                        recolectado.hcRecipe = bloque;
+                    } else if (!recolectado.hcDiasReposo && /(reposo|horas de reposo|dias de reposo)/.test(bLower)) {
+                        recolectado.hcDiasReposo = bloque;
+                    } else {
+                        recolectado.hcEvolucionHoy = recolectado.hcEvolucionHoy
+                            ? `${recolectado.hcEvolucionHoy}\n${bloque}`
+                            : bloque;
+                    }
+                });
+            }
+
+            const camposAplicados = [];
+            Object.entries(recolectado).forEach(([idCampo, valor]) => {
+                const el = document.getElementById(idCampo);
+                if (!el) return;
+                if (sobrescribir || !el.value.trim()) {
+                    el.value = valor;
+                } else if (!el.value.includes(valor)) {
+                    el.value = `${el.value.trim()}\n${valor}`;
+                }
+                camposAplicados.push(idCampo);
+            });
+
+            const textoOdonto = recolectado.hcHallazgosOdontograma || recolectado.hcEvolucionHoy || raw;
+            aplicarMarcasVisualesOdontogramaDesdeTexto(textoOdonto);
+
+            const estadoEl = document.getElementById('resumenTranscripcionCampos');
+            if (estadoEl) {
+                estadoEl.textContent = `✅ Transcritos ${camposAplicados.length} campo(s) a las ${new Date().toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' })}.`;
+            }
+
+            if (mostrarAlerta) {
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Evaluación Transcrita',
+                    text: `Se distribuyó la evaluación médica en ${camposAplicados.length} campo(s) de la ficha clínica. Puedes revisar o ajustar cualquier campo antes de guardar.`,
+                    confirmButtonColor: '#0d9488'
+                });
+            }
+        }
+
+        (async function iniciarAppTiempoReal() {
+            aplicarMarcaEnInterfaz();
+            renderizarCalendarioPaciente();
+            await inicializarCanalNubeGitHub();
+            await descargarCambiosEnTiempoReal(false);
+            if (intervaloPollingNube) clearInterval(intervaloPollingNube);
+            intervaloPollingNube = setInterval(() => { descargarCambiosEnTiempoReal(false); }, 5000);
+        })();
+    </script>
+</body>
+</html>
